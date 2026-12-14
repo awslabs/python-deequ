@@ -545,7 +545,7 @@ class TestConstraintSuggestionsE2E:
         assert "evaluation_metric_value" in result.columns
 
     def test_code_for_constraint(self, spark, sample_df):
-        """Test code_for_constraint is properly formatted."""
+        """Test code_for_constraint carries Deequ's Scala snippet for the constraint."""
         result = (
             ConstraintSuggestionRunner(spark)
             .onData(sample_df)
@@ -560,8 +560,8 @@ class TestConstraintSuggestionsE2E:
             assert code is not None
             assert len(code) > 0
             # Should not have Scala-specific syntax
-            assert "Some(" not in code
-            assert "Seq(" not in code
+            # Deequ\'s builder-call snippet, e.g. .isComplete("b")
+            assert code.startswith(".")
 
     def test_suggestion_to_check_workflow(self, spark, sample_df):
         """Test end-to-end workflow: get suggestions and verify data."""

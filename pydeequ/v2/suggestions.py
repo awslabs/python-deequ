@@ -248,7 +248,7 @@ class ConstraintSuggestionRunBuilder:
         - current_value: Current metric value that triggered suggestion
         - description: Human-readable description
         - suggesting_rule: Rule that generated this suggestion
-        - code_for_constraint: Python code snippet for the constraint
+        - code_for_constraint: Deequ (Scala) code for the constraint
 
         If train/test split is enabled:
         - evaluation_status: "Success" or "Failure" on test set

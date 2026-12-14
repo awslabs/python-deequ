@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0c\x63ommon.proto\x12\x18\x63om.amazon.deequ.connect\"\x91\x04\n\tPredicate\x12\x44\n\ncomparison\x18\n \x01(\x0b\x32..com.amazon.deequ.connect.Predicate.ComparisonH\x00\x12:\n\x05range\x18\x0b \x01(\x0b\x32).com.amazon.deequ.connect.Predicate.RangeH\x00\x1aV\n\nComparison\x12\x39\n\x02op\x18\x01 \x01(\x0e\x32-.com.amazon.deequ.connect.Predicate.CompareOp\x12\r\n\x05value\x18\x02 \x01(\x01\x1a%\n\x05Range\x12\r\n\x05lower\x18\x01 \x01(\x01\x12\r\n\x05upper\x18\x02 \x01(\x01\"\xb3\x01\n\tCompareOp\x12\x1a\n\x16\x43OMPARE_OP_UNSPECIFIED\x10\x00\x12\x11\n\rCOMPARE_OP_EQ\x10\x01\x12\x11\n\rCOMPARE_OP_NE\x10\x02\x12\x11\n\rCOMPARE_OP_GT\x10\x03\x12\x11\n\rCOMPARE_OP_GE\x10\x04\x12\x11\n\rCOMPARE_OP_LT\x10\x05\x12\x11\n\rCOMPARE_OP_LE\x10\x06\"\x04\x08\x07\x10\x07*\x12\x43OMPARE_OP_BETWEENB\x06\n\x04\x62odyJ\x04\x08\x01\x10\x02J\x04\x08\x02\x10\x03J\x04\x08\x03\x10\x04J\x04\x08\x04\x10\x05R\x08operatorR\x02opR\x05valueR\x0blower_boundR\x0bupper_bound\"Y\n\rKLLParameters\x12\x13\n\x0bsketch_size\x18\x01 \x01(\x05\x12\x18\n\x10shrinking_factor\x18\x02 \x01(\x01\x12\x19\n\x11number_of_buckets\x18\x03 \x01(\x05*Y\n\nCheckLevel\x12\x1b\n\x17\x43HECK_LEVEL_UNSPECIFIED\x10\x00\x12\x15\n\x11\x43HECK_LEVEL_ERROR\x10\x01\x12\x17\n\x13\x43HECK_LEVEL_WARNING\x10\x02*\xde\x01\n\x11\x43onstraintRuleSet\x12#\n\x1f\x43ONSTRAINT_RULE_SET_UNSPECIFIED\x10\x00\x12\x1f\n\x1b\x43ONSTRAINT_RULE_SET_DEFAULT\x10\x01\x12\x1e\n\x1a\x43ONSTRAINT_RULE_SET_STRING\x10\x02\x12!\n\x1d\x43ONSTRAINT_RULE_SET_NUMERICAL\x10\x03\x12\x1e\n\x1a\x43ONSTRAINT_RULE_SET_COMMON\x10\x04\x12 \n\x1c\x43ONSTRAINT_RULE_SET_EXTENDED\x10\x05\x42\"\n\x1e\x63om.amazon.deequ.connect.protoP\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0c\x63ommon.proto\x12\x1b\x63om.amazon.deequ.connect.v1\"\xb9\x03\n\tPredicate\x12G\n\ncomparison\x18\n \x01(\x0b\x32\x31.com.amazon.deequ.connect.v1.Predicate.ComparisonH\x00\x12=\n\x05range\x18\x0b \x01(\x0b\x32,.com.amazon.deequ.connect.v1.Predicate.RangeH\x00\x1aY\n\nComparison\x12<\n\x02op\x18\x01 \x01(\x0e\x32\x30.com.amazon.deequ.connect.v1.Predicate.CompareOp\x12\r\n\x05value\x18\x02 \x01(\x01\x1a%\n\x05Range\x12\r\n\x05lower\x18\x01 \x01(\x01\x12\r\n\x05upper\x18\x02 \x01(\x01\"\x99\x01\n\tCompareOp\x12\x1a\n\x16\x43OMPARE_OP_UNSPECIFIED\x10\x00\x12\x11\n\rCOMPARE_OP_EQ\x10\x01\x12\x11\n\rCOMPARE_OP_NE\x10\x02\x12\x11\n\rCOMPARE_OP_GT\x10\x03\x12\x11\n\rCOMPARE_OP_GE\x10\x04\x12\x11\n\rCOMPARE_OP_LT\x10\x05\x12\x11\n\rCOMPARE_OP_LE\x10\x06\x42\x06\n\x04\x62ody\"Y\n\rKLLParameters\x12\x13\n\x0bsketch_size\x18\x01 \x01(\x05\x12\x18\n\x10shrinking_factor\x18\x02 \x01(\x01\x12\x19\n\x11number_of_buckets\x18\x03 \x01(\x05*Y\n\nCheckLevel\x12\x1b\n\x17\x43HECK_LEVEL_UNSPECIFIED\x10\x00\x12\x15\n\x11\x43HECK_LEVEL_ERROR\x10\x01\x12\x17\n\x13\x43HECK_LEVEL_WARNING\x10\x02*\xde\x01\n\x11\x43onstraintRuleSet\x12#\n\x1f\x43ONSTRAINT_RULE_SET_UNSPECIFIED\x10\x00\x12\x1f\n\x1b\x43ONSTRAINT_RULE_SET_DEFAULT\x10\x01\x12\x1e\n\x1a\x43ONSTRAINT_RULE_SET_STRING\x10\x02\x12!\n\x1d\x43ONSTRAINT_RULE_SET_NUMERICAL\x10\x03\x12\x1e\n\x1a\x43ONSTRAINT_RULE_SET_COMMON\x10\x04\x12 \n\x1c\x43ONSTRAINT_RULE_SET_EXTENDED\x10\x05\x42\"\n\x1e\x63om.amazon.deequ.connect.protoP\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -32,18 +32,18 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'common_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'\n\036com.amazon.deequ.connect.protoP\001'
-  _globals['_CHECKLEVEL']._serialized_start=665
-  _globals['_CHECKLEVEL']._serialized_end=754
-  _globals['_CONSTRAINTRULESET']._serialized_start=757
-  _globals['_CONSTRAINTRULESET']._serialized_end=979
-  _globals['_PREDICATE']._serialized_start=43
-  _globals['_PREDICATE']._serialized_end=572
-  _globals['_PREDICATE_COMPARISON']._serialized_start=186
-  _globals['_PREDICATE_COMPARISON']._serialized_end=272
-  _globals['_PREDICATE_RANGE']._serialized_start=274
-  _globals['_PREDICATE_RANGE']._serialized_end=311
-  _globals['_PREDICATE_COMPAREOP']._serialized_start=314
-  _globals['_PREDICATE_COMPAREOP']._serialized_end=493
-  _globals['_KLLPARAMETERS']._serialized_start=574
-  _globals['_KLLPARAMETERS']._serialized_end=663
+  _globals['_CHECKLEVEL']._serialized_start=580
+  _globals['_CHECKLEVEL']._serialized_end=669
+  _globals['_CONSTRAINTRULESET']._serialized_start=672
+  _globals['_CONSTRAINTRULESET']._serialized_end=894
+  _globals['_PREDICATE']._serialized_start=46
+  _globals['_PREDICATE']._serialized_end=487
+  _globals['_PREDICATE_COMPARISON']._serialized_start=195
+  _globals['_PREDICATE_COMPARISON']._serialized_end=284
+  _globals['_PREDICATE_RANGE']._serialized_start=286
+  _globals['_PREDICATE_RANGE']._serialized_end=323
+  _globals['_PREDICATE_COMPAREOP']._serialized_start=326
+  _globals['_PREDICATE_COMPAREOP']._serialized_end=479
+  _globals['_KLLPARAMETERS']._serialized_start=489
+  _globals['_KLLPARAMETERS']._serialized_end=578
 # @@protoc_insertion_point(module_scope)

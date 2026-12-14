@@ -349,7 +349,7 @@ suggestions = (ConstraintSuggestionRunner(spark)
 | `current_value` | STRING | Current metric value |
 | `description` | STRING | Human-readable description |
 | `suggesting_rule` | STRING | Rule that generated this |
-| `code_for_constraint` | STRING | Python code snippet |
+| `code_for_constraint` | STRING | Deequ (Scala) code for the constraint |
 | `evaluation_status` | STRING | "Success" or "Failure" (if train/test enabled) |
 | `evaluation_metric_value` | DOUBLE | Metric value on test set |
 

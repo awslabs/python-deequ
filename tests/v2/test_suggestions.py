@@ -227,7 +227,7 @@ class TestSuggestionOptions:
         assert columns_with_suggestions.issubset({"id", "status"})
 
     def test_code_for_constraint_format(self, spark, suggestion_df):
-        """Test code_for_constraint is valid Python-like syntax."""
+        """Test code_for_constraint carries Deequ's Scala snippet for the constraint."""
         result = (
             ConstraintSuggestionRunner(spark)
             .onData(suggestion_df)
@@ -241,9 +241,8 @@ class TestSuggestionOptions:
             # Should be non-empty string
             assert code is not None
             assert len(code) > 0
-            # Should not contain Scala-specific syntax (after conversion)
-            assert "Some(" not in code
-            assert "Seq(" not in code
+            # Deequ\'s builder-call snippet, e.g. .isComplete("b")
+            assert code.startswith(".")
 
     def test_no_rules_raises_error(self, spark, suggestion_df):
         """Test that running without rules raises an error."""
