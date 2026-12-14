@@ -3,7 +3,7 @@
 Check class for Deequ Spark Connect.
 
 Each builder method maps 1:1 to a `oneof` arm on `Constraint` in the
-deequ_connect schema (see ADR-0001 in the deequ repo). Spec submessages
+Deequ Spark Connect schema (verification.proto in the deequ repo). Spec submessages
 live at the top level and are reused across arms.
 """
 

@@ -4,8 +4,8 @@ Unit tests for PyDeequ V2 Spark Connect module.
 
 These tests verify the Python client API works correctly without requiring a
 Spark session. They cover protobuf serialization of predicates, checks, and
-analyzers under the Stage 2 schema (oneof arms throughout, including the
-Predicate-level Comparison/Range split).
+analyzers (oneof arms throughout, including the Predicate-level
+Comparison/Range split).
 """
 
 import unittest
@@ -35,7 +35,7 @@ class TestPredicates(unittest.TestCase):
     Expected values from deequ_connect.proto's CompareOp enum:
         COMPARE_OP_UNSPECIFIED = 0, EQ = 1, NE = 2, GT = 3, GE = 4,
         LT = 5, LE = 6
-    (BETWEEN was removed in Stage 2 — range checks use the `range` arm.)
+    (Range checks use the Predicate's `range` arm.)
     """
 
     def test_eq_predicate(self):

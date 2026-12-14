@@ -3,7 +3,7 @@
 Analyzer classes for Deequ Spark Connect.
 
 Each analyzer's `to_proto()` builds a `proto.Analyzer` with the appropriate
-`oneof` arm populated. See ADR-0001 in the deequ repo for the design.
+`oneof` arm populated (analysis.proto in the deequ repo).
 
 Example usage:
     from pydeequ.v2.analyzers import Size, Completeness, Mean

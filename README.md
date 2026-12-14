@@ -1,456 +1,47 @@
 # PyDeequ
 
-PyDeequ is a Python API for [Deequ](https://github.com/awslabs/deequ), a library built on top of Apache Spark for defining "unit tests for data", which measure data quality in large datasets.
+PyDeequ is a Python API for [Deequ](https://github.com/awslabs/deequ), a library built on top of Apache Spark for defining "unit tests for data", which measure data quality in large datasets. PyDeequ is written to support usage of Deequ in Python.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![Coverage](https://img.shields.io/badge/coverage-90%25-green)
 
-## What's New in PyDeequ 2.0
-
-PyDeequ 2.0 introduces a new architecture using **Spark Connect**, bringing significant improvements:
-
-| Feature | PyDeequ 1.x | PyDeequ 2.0 |
-|---------|-------------|-------------|
-| Communication | Py4J (JVM bridge) | Spark Connect (gRPC) |
-| Assertions | Python lambdas | Serializable predicates |
-| Spark Session | Local only | Local or Remote |
-| Architecture | Tight JVM coupling | Clean client-server |
-
-**Key Benefits:**
-- **No Py4J dependency** - Uses Spark Connect protocol for communication
-- **Serializable predicates** - Replace Python lambdas with predicate objects (`eq`, `gte`, `between`, etc.)
-- **Remote execution** - Connect to remote Spark clusters via Spark Connect
-- **Cleaner API** - Simplified imports and more Pythonic interface
-
-### Architecture
-
-```mermaid
-flowchart LR
-    subgraph CLIENT["Python Client"]
-        A["Python Code"] --> B["Protobuf<br/>Serialization"]
-    end
-    B -- gRPC --> C["Spark Connect (gRPC)"]
-    subgraph SERVER["Spark Connect Server"]
-        D["DeequRelationPlugin"] --> E["Deequ Core"] --> F["Spark DataFrame API"] --> G["(Data)"]
-    end
-    G --> H["Results"] -- gRPC --> I["Python DataFrame"]
-    %% Styling for compactness and distinction
-    classDef code fill:#C8F2FB,stroke:#35a7c2,color:#13505B,font-weight:bold;
-    class A code;
-```
-
-**How it works:**
-1. **Client Side**: PyDeequ 2.0 builds checks and analyzers as Protobuf messages
-2. **Transport**: Messages are sent via gRPC to the Spark Connect server
-3. **Server Side**: The `DeequRelationPlugin` deserializes messages and executes Deequ operations
-4. **Results**: Verification results are returned as a Spark DataFrame
-
-### Feature Support Matrix
-
-| Feature | PyDeequ 1.x | PyDeequ 2.0 |
-|---------|:-----------:|:-----------:|
-| **Constraint Verification** | | |
-| VerificationSuite | Yes | Yes |
-| Check constraints | Yes | Yes |
-| Custom SQL expressions | Yes | Yes |
-| **Metrics & Analysis** | | |
-| AnalysisRunner | Yes | Yes |
-| All standard analyzers | Yes | Yes |
-| **Column Profiling** | | |
-| ColumnProfilerRunner | Yes | Yes |
-| Numeric statistics | Yes | Yes |
-| KLL sketch profiling | Yes | Yes |
-| Low-cardinality histograms | Yes | Yes |
-| **Constraint Suggestions** | | |
-| ConstraintSuggestionRunner | Yes | Yes |
-| Rule sets (DEFAULT, EXTENDED, etc.) | Yes | Yes |
-| Train/test split evaluation | Yes | Yes |
-| **Metrics Repository** | | |
-| FileSystemMetricsRepository | Yes | Planned |
-| **Execution Mode** | | |
-| Local Spark | Yes | No |
-| Spark Connect (remote) | No | Yes |
-
----
-
-## PyDeequ 2.0 Beta - Quick Start
-
-### Requirements
-
-- Python 3.9+
-- Apache Spark 3.5.0+
-- Java 17 (Java 21+ has known compatibility issues with Spark 3.5)
-
-### Step 1: Download Deequ Pre-release JAR
-
-Download the pre-compiled Deequ JAR with Spark Connect support from the [GitHub pre-releases](https://github.com/awslabs/python-deequ/releases):
-
-```bash
-mkdir -p ~/deequ-beta && cd ~/deequ-beta
-
-curl -L -o deequ_2.12-2.1.0b-spark-3.5.jar \
-  https://github.com/awslabs/python-deequ/releases/download/v2.0.0b1/deequ_2.12-2.1.0b-spark-3.5.jar
-```
-
-### Step 2: Set Up Spark (if needed)
-
-Optional, should only be needed for quick local testing. 
-```bash
-# Download Spark 3.5
-curl -L -o spark-3.5.0-bin-hadoop3.tgz \
-  https://archive.apache.org/dist/spark/spark-3.5.0/spark-3.5.0-bin-hadoop3.tgz
-
-tar -xzf spark-3.5.0-bin-hadoop3.tgz
-
-export SPARK_HOME=~/deequ-beta/spark-3.5.0-bin-hadoop3
-export PATH=$SPARK_HOME/bin:$PATH
-```
-
-### Step 3: Start Spark Connect Server
-
-Spark Connect is a client-server architecture introduced in Spark 3.4 that allows remote connectivity to Spark clusters. For more details, see the [Spark Connect Overview](https://spark.apache.org/docs/latest/spark-connect-overview.html).
-
-```bash
-export JAVA_HOME=/path/to/java17
-
-$SPARK_HOME/sbin/start-connect-server.sh \
-  --packages org.apache.spark:spark-connect_2.12:3.5.0 \
-  --jars ~/deequ-beta/deequ_2.12-2.1.0b-spark-3.5.jar \
-  --conf spark.connect.extensions.relation.classes=com.amazon.deequ.connect.DeequRelationPlugin
-```
-
-**Command explanation:**
-| Option | Description |
-|--------|-------------|
-| `--packages` | Downloads the Spark Connect package from Maven |
-| `--jars` | Loads the Deequ JAR with Spark Connect support |
-| `--conf spark.connect.extensions.relation.classes` | Registers the Deequ plugin to handle custom operations |
-
-The server starts on `localhost:15002` by default. You can verify it's running:
-```bash
-ps aux | grep SparkConnectServer
-```
-
-### Step 4: Install PyDeequ 2.0
-
-Install the beta wheel directly from the GitHub release:
-
-```bash
-pip install https://github.com/awslabs/python-deequ/releases/download/v2.0.0b1/pydeequ-2.0.0b1-py3-none-any.whl
-pip install pyspark[connect]==3.5.0
-
-# Python 3.12+ users: install setuptools (provides distutils removed in 3.12)
-pip install setuptools
-```
-
-### Step 5: Run Your First Check
-
-```python
-from pyspark.sql import SparkSession, Row
-from pydeequ.v2.checks import Check, CheckLevel
-from pydeequ.v2.verification import VerificationSuite
-from pydeequ.v2.predicates import eq, gte
-
-# Connect to Spark Connect server
-spark = SparkSession.builder.remote("sc://localhost:15002").getOrCreate()
-
-# Create sample data
-df = spark.createDataFrame([
-    Row(id=1, name="Alice", age=25),
-    Row(id=2, name="Bob", age=30),
-    Row(id=3, name="Charlie", age=None),
-])
-
-# Define checks using the new predicate API
-check = (Check(CheckLevel.Error, "Data quality checks")
-    .hasSize(eq(3))
-    .isComplete("id")
-    .isComplete("name")
-    .hasCompleteness("age", gte(0.5))
-    .isUnique("id"))
-
-# Run verification
-result = (VerificationSuite(spark)
-    .onData(df)
-    .addCheck(check)
-    .run())
-
-result.show(truncate=False)
-spark.stop()
-```
-
-### Stop the Server
-
-```bash
-$SPARK_HOME/sbin/stop-connect-server.sh
-```
-
-### Full Example
-
-For a comprehensive example covering data analysis, constraint verification, column profiling, and constraint suggestions, see [tutorials/data_quality_example_v2.py](tutorials/data_quality_example_v2.py).
-
----
-
-## PyDeequ 2.0 API Reference
-
-### Predicates (replace lambdas)
-
-```python
-from pydeequ.v2.predicates import eq, gt, gte, lt, lte, between
-
-check.hasSize(eq(3))              # size == 3
-check.hasCompleteness("col", gte(0.9))  # completeness >= 0.9
-check.hasMean("value", between(10, 20)) # 10 <= mean <= 20
-```
-
-| Predicate | Description | Example |
-|-----------|-------------|---------|
-| `eq(v)` | Equal to v | `eq(1.0)` |
-| `gt(v)` | Greater than v | `gt(0)` |
-| `gte(v)` | Greater than or equal | `gte(0.9)` |
-| `lt(v)` | Less than v | `lt(100)` |
-| `lte(v)` | Less than or equal | `lte(1.0)` |
-| `between(a, b)` | Between a and b (inclusive) | `between(0, 1)` |
-
-### Analyzers
-
-```python
-from pydeequ.v2.verification import AnalysisRunner
-from pydeequ.v2.analyzers import (
-    Size, Completeness, Mean, Sum, Minimum, Maximum,
-    StandardDeviation, ApproxCountDistinct, Distinctness,
-    Uniqueness, Entropy, Correlation
-)
-
-result = (AnalysisRunner(spark)
-    .onData(df)
-    .addAnalyzer(Size())
-    .addAnalyzer(Completeness("name"))
-    .addAnalyzer(Mean("age"))
-    .run())
-
-result.show()
-```
-
-### Constraint Methods
-
-| Method | Description |
-|--------|-------------|
-| `hasSize(predicate)` | Check total row count |
-| `isComplete(column)` | Check column has no nulls |
-| `hasCompleteness(column, predicate)` | Check completeness ratio |
-| `areComplete(columns)` | Check multiple columns have no nulls |
-| `isUnique(column)` | Check column values are unique |
-| `hasUniqueness(columns, predicate)` | Check uniqueness ratio |
-| `hasDistinctness(columns, predicate)` | Check distinctness ratio |
-| `hasMin(column, predicate)` | Check minimum value |
-| `hasMax(column, predicate)` | Check maximum value |
-| `hasMean(column, predicate)` | Check mean value |
-| `hasSum(column, predicate)` | Check sum |
-| `hasStandardDeviation(column, predicate)` | Check standard deviation |
-| `hasApproxCountDistinct(column, predicate)` | Check approximate distinct count |
-| `hasCorrelation(col1, col2, predicate)` | Check correlation between columns |
-| `hasEntropy(column, predicate)` | Check entropy |
-| `hasApproxQuantile(column, quantile, predicate)` | Check approximate quantile |
-| `satisfies(expression, name, predicate)` | Custom SQL expression |
-| `hasPattern(column, pattern, predicate)` | Check regex pattern match ratio |
-| `containsEmail(column, predicate)` | Check email format ratio |
-| `containsCreditCardNumber(column, predicate)` | Check credit card format ratio |
-| `isNonNegative(column)` | Check all values >= 0 |
-| `isPositive(column)` | Check all values > 0 |
-
-### Column Profiler
-
-Profile column distributions and statistics across your dataset:
-
-```python
-from pydeequ.v2.profiles import ColumnProfilerRunner, KLLParameters
-
-# Basic profiling
-profiles = (ColumnProfilerRunner(spark)
-    .onData(df)
-    .run())
-
-profiles.show()
-
-# Advanced profiling with options
-profiles = (ColumnProfilerRunner(spark)
-    .onData(df)
-    .restrictToColumns(["id", "name", "age"])      # Profile specific columns
-    .withLowCardinalityHistogramThreshold(100)     # Generate histograms for low-cardinality columns
-    .withKLLProfiling()                            # Enable KLL sketch for approximate quantiles
-    .setKLLParameters(KLLParameters(
-        sketch_size=2048,
-        shrinking_factor=0.64,
-        num_buckets=64
-    ))
-    .run())
-```
-
-**Profile Result Schema:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `column` | STRING | Column name |
-| `completeness` | DOUBLE | Non-null ratio (0.0-1.0) |
-| `approx_distinct_values` | LONG | Approximate cardinality |
-| `data_type` | STRING | Detected data type |
-| `is_data_type_inferred` | BOOLEAN | Whether type was inferred |
-| `type_counts` | STRING | JSON of type distribution |
-| `histogram` | STRING | JSON histogram (low cardinality only) |
-| `mean` | DOUBLE | Mean (numeric columns only) |
-| `minimum` | DOUBLE | Minimum value (numeric only) |
-| `maximum` | DOUBLE | Maximum value (numeric only) |
-| `sum` | DOUBLE | Sum (numeric only) |
-| `std_dev` | DOUBLE | Standard deviation (numeric only) |
-| `approx_percentiles` | STRING | JSON percentiles (numeric only) |
-| `kll_buckets` | STRING | JSON KLL buckets (if enabled) |
-
-### Constraint Suggestions
-
-Auto-generate data quality constraints based on your data:
-
-```python
-from pydeequ.v2.suggestions import ConstraintSuggestionRunner, Rules
-
-# Basic suggestion generation
-suggestions = (ConstraintSuggestionRunner(spark)
-    .onData(df)
-    .addConstraintRules(Rules.DEFAULT)
-    .run())
-
-suggestions.show(truncate=False)
-
-# Advanced usage with train/test evaluation
-suggestions = (ConstraintSuggestionRunner(spark)
-    .onData(df)
-    .addConstraintRules(Rules.DEFAULT)
-    .addConstraintRules(Rules.EXTENDED)
-    .restrictToColumns(["id", "status", "score"])
-    .useTrainTestSplitWithTestsetRatio(0.2, seed=42)  # Evaluate suggestions on test set
-    .run())
-```
-
-**Available Rule Sets:**
-
-| Rule Set | Description |
-|----------|-------------|
-| `Rules.DEFAULT` | Completeness, type, categorical range, non-negative |
-| `Rules.STRING` | String length constraints (min/max length) |
-| `Rules.NUMERICAL` | Numeric constraints (min, max, mean, stddev) |
-| `Rules.COMMON` | Uniqueness for approximately unique columns |
-| `Rules.EXTENDED` | All rules combined |
-
-**Suggestion Result Schema:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `column_name` | STRING | Column the constraint applies to |
-| `constraint_name` | STRING | Type of constraint |
-| `current_value` | STRING | Current metric value |
-| `description` | STRING | Human-readable description |
-| `suggesting_rule` | STRING | Rule that generated this |
-| `code_for_constraint` | STRING | Deequ (Scala) code for the constraint |
-| `evaluation_status` | STRING | "Success" or "Failure" (if train/test enabled) |
-| `evaluation_metric_value` | DOUBLE | Metric value on test set |
-
-### Migration from 1.x to 2.0
-
-**Import changes:**
-```python
-# Before (1.x)
-from pydeequ.checks import Check, CheckLevel
-from pydeequ.verification import VerificationSuite
-
-# After (2.0)
-from pydeequ.v2.checks import Check, CheckLevel
-from pydeequ.v2.verification import VerificationSuite
-from pydeequ.v2.predicates import eq, gte, between
-```
-
-**Lambda to predicate:**
-```python
-# Before (1.x)
-check.hasSize(lambda x: x == 3)
-check.hasCompleteness("col", lambda x: x >= 0.9)
-
-# After (2.0)
-check.hasSize(eq(3))
-check.hasCompleteness("col", gte(0.9))
-```
-
-**Profiler changes:**
-```python
-# Before (1.x) - returns Python object
-from pydeequ.profiles import ColumnProfilerRunner
-result = ColumnProfilerRunner(spark).onData(df).run()
-for col, profile in result.profiles.items():
-    print(profile)
-
-# After (2.0) - returns DataFrame
-from pydeequ.v2.profiles import ColumnProfilerRunner
-result = ColumnProfilerRunner(spark).onData(df).run()
-result.show()
-```
-
-**Suggestions changes:**
-```python
-# Before (1.x) - returns Python object
-from pydeequ.suggestions import ConstraintSuggestionRunner, DEFAULT
-result = ConstraintSuggestionRunner(spark).onData(df).addConstraintRule(DEFAULT()).run()
-print(result)
-
-# After (2.0) - returns DataFrame
-from pydeequ.v2.suggestions import ConstraintSuggestionRunner, Rules
-result = ConstraintSuggestionRunner(spark).onData(df).addConstraintRules(Rules.DEFAULT).run()
-result.show()
-```
-
----
-
-## PyDeequ 2.0 Troubleshooting
-
-### Server won't start
-1. Check Java version: `java -version` (must be Java 17, not 21+)
-2. Check port availability: `lsof -i :15002`
-3. Check logs: `tail -f $SPARK_HOME/logs/spark-*-SparkConnectServer-*.out`
-
-### Connection refused
-Ensure the Spark Connect server is running:
-```bash
-ps aux | grep SparkConnectServer
-```
-
-### ClassNotFoundException: DeequRelationPlugin
-Ensure the Deequ JAR is correctly specified in `--jars` when starting the server.
-
-### UnsupportedOperationException: sun.misc.Unsafe not available
-This error occurs when using Java 21+ with Spark 3.5. Use Java 17 instead:
-```bash
-export JAVA_HOME=/path/to/java17
-```
-
-### ModuleNotFoundError: No module named 'distutils'
-This occurs on Python 3.12+ because `distutils` was removed. Install setuptools:
-```bash
-pip install setuptools
-```
-
----
-
-## PyDeequ 1.x (Legacy)
-
-The legacy PyDeequ API uses Py4J for JVM communication. It is still available for backward compatibility.
+There are 4 main components of Deequ, and they are:
+- Metrics Computation:
+    - `Profiles` leverages Analyzers to analyze each column of a dataset.
+    - `Analyzers` serve here as a foundational module that computes metrics for data profiling and validation at scale.
+- Constraint Suggestion:
+    - Specify rules for various groups of Analyzers to be run over a dataset to return back a collection of constraints suggested to run in a Verification Suite.
+- Constraint Verification:
+    - Perform data validation on a dataset with respect to various constraints set by you.   
+- Metrics Repository
+    - Allows for persistence and tracking of Deequ runs over time.
+
+![](imgs/pydeequ_architecture.jpg)
+
+## Quickstart
+
+The following will quickstart you with some basic usage. For more in-depth examples, take a look in the [`tutorials/`](tutorials/) directory for executable Jupyter notebooks of each module. For documentation on supported interfaces, view the [`documentation`](https://pydeequ.readthedocs.io/).
 
 ### Installation
 
-```bash
+You can install [PyDeequ via pip](https://pypi.org/project/pydeequ/).
+
+```
 pip install pydeequ
 ```
 
-**Note:** Set the `SPARK_VERSION` environment variable to match your Spark version.
+### Select your Spark version
 
-### Quick Start (1.x)
+PyDeequ 1.7.0+ tracks Deequ 2.0.21 (Spark 3.5) and Deequ 2.0.18 (Spark 4.1). For Spark 3.1–3.4, use PyDeequ 1.6.0 (the last release supporting them, on Deequ 2.0.8).
 
+Set `SPARK_VERSION` to match your Spark runtime before importing PyDeequ. Use `3.5` or `4.1`:
+
+```python
+import os
+
+os.environ["SPARK_VERSION"] = "4.1"
+```
+
+### Set up a PySpark session
 ```python
 from pyspark.sql import SparkSession, Row
 import pydeequ
@@ -460,53 +51,35 @@ spark = (SparkSession
     .config("spark.jars.packages", pydeequ.deequ_maven_coord)
     .config("spark.jars.excludes", pydeequ.f2j_maven_coord)
     .getOrCreate())
-
-df = spark.sparkContext.parallelize([
-    Row(a="foo", b=1, c=5),
-    Row(a="bar", b=2, c=6),
-    Row(a="baz", b=3, c=None)
-]).toDF()
 ```
 
-### Analyzers (1.x)
+In case you can't programmatically configure the Spark session
+this way (e.g. in Databricks), check your vendor's documentation
+about installing JARs from Maven Central.
+
+```
+df = spark.sparkContext.parallelize([
+            Row(a="foo", b=1, c=5),
+            Row(a="bar", b=2, c=6),
+            Row(a="baz", b=3, c=None)]).toDF()
+```
+
+### Analyzers
 
 ```python
 from pydeequ.analyzers import *
 
 analysisResult = AnalysisRunner(spark) \
-    .onData(df) \
-    .addAnalyzer(Size()) \
-    .addAnalyzer(Completeness("b")) \
-    .run()
+                    .onData(df) \
+                    .addAnalyzer(Size()) \
+                    .addAnalyzer(Completeness("b")) \
+                    .run()
 
 analysisResult_df = AnalyzerContext.successMetricsAsDataFrame(spark, analysisResult)
 analysisResult_df.show()
 ```
 
-### Constraint Verification (1.x)
-
-```python
-from pydeequ.checks import *
-from pydeequ.verification import *
-
-check = Check(spark, CheckLevel.Warning, "Review Check")
-
-checkResult = VerificationSuite(spark) \
-    .onData(df) \
-    .addCheck(
-        check.hasSize(lambda x: x >= 3) \
-        .hasMin("b", lambda x: x == 0) \
-        .isComplete("c") \
-        .isUnique("a") \
-        .isContainedIn("a", ["foo", "bar", "baz"]) \
-        .isNonNegative("b")) \
-    .run()
-
-checkResult_df = VerificationResult.checkResultsAsDataFrame(spark, checkResult)
-checkResult_df.show()
-```
-
-### Profile (1.x)
+### Profile
 
 ```python
 from pydeequ.profiles import *
@@ -519,21 +92,76 @@ for col, profile in result.profiles.items():
     print(profile)
 ```
 
-### Constraint Suggestions (1.x)
+### Constraint Suggestions
 
 ```python
 from pydeequ.suggestions import *
 
 suggestionResult = ConstraintSuggestionRunner(spark) \
-    .onData(df) \
-    .addConstraintRule(DEFAULT()) \
-    .run()
+             .onData(df) \
+             .addConstraintRule(DEFAULT()) \
+             .run()
 
+# Constraint Suggestions in JSON format
 print(suggestionResult)
 ```
 
-### Repository (1.x)
+### Constraint Verification
 
+```python
+from pydeequ.checks import *
+from pydeequ.verification import *
+
+check = Check(spark, CheckLevel.Warning, "Review Check")
+
+checkResult = VerificationSuite(spark) \
+    .onData(df) \
+    .addCheck(
+        check.hasSize(lambda x: x >= 3) \
+        .hasMin("b", lambda x: x == 0) \
+        .isComplete("c")  \
+        .isUnique("a")  \
+        .isContainedIn("a", ["foo", "bar", "baz"]) \
+        .isNonNegative("b")) \
+    .run()
+
+checkResult_df = VerificationResult.checkResultsAsDataFrame(spark, checkResult)
+checkResult_df.show()
+```
+
+#### Row-Level Results
+
+You can also get row-level results to see which individual rows passed or failed each check. This is useful for quarantining rows with data quality issues:
+
+```python
+rowLevelResult_df = VerificationResult.rowLevelResultsAsDataFrame(spark, checkResult, df)
+rowLevelResult_df.show()
+```
+
+Each check produces a Boolean column (named after the check description) indicating pass/fail per row. When a single Check contains multiple constraints, they are ANDed together into one Boolean column — the row passes only if all constraints in that Check pass. Only checks with row-level-capable constraints (e.g., `isComplete`, `isContainedIn`, `hasPattern`, `isUnique`) will produce output columns.
+
+### DQDL Rules
+
+Rules can also be written in [DQDL](https://docs.aws.amazon.com/glue/latest/dg/dqdl.html) (Data Quality Definition Language). See the [Deequ README](https://github.com/awslabs/deequ#supported-dqdl-rules) for the supported rules, such as `DataFreshness` for checking how recent the data is:
+
+```python
+from pydeequ.dqdl import EvaluateDataQuality
+
+ruleset = """Rules=[
+    RowCount >= 3,
+    IsComplete "a",
+    DataFreshness "updated_at" <= 24 hours
+]"""
+
+outcomes_df = EvaluateDataQuality.process(spark, df, ruleset)
+outcomes_df.show()
+```
+
+Use `processRows()` to see which rows passed or failed each rule. It returns a dict with the `originalData`, `ruleOutcomes` and `rowLevelOutcomes` DataFrames. Rules without row-level support in Deequ (such as `RowCount` and `DataFreshness`) are listed under `DataQualityRulesSkip`. Dataset comparison rules such as `RowCountMatch "reference" >= 0.9` take their reference DataFrames through `additionalDataSources={"reference": reference_df}`.
+
+### Repository
+
+Save to a Metrics Repository by adding the `useRepository()` and `saveOrAppendResult()` calls to your Analysis Runner.
 ```python
 from pydeequ.repository import *
 from pydeequ.analyzers import *
@@ -551,107 +179,179 @@ analysisResult = AnalysisRunner(spark) \
     .run()
 ```
 
-### Wrapping Up (1.x)
+To load previous runs, use the `repository` object to load previous results back in.
+
+```python
+result_metrep_df = repository.load() \
+    .before(ResultKey.current_milli_time()) \
+    .forAnalyzers([ApproxCountDistinct('b')]) \
+    .getSuccessMetricsAsDataFrame()
+```
+
+### Wrapping up
+
+After you've ran your jobs with PyDeequ, be sure to shut down your Spark session to prevent any hanging processes. 
 
 ```python
 spark.sparkContext._gateway.shutdown_callback_server()
 spark.stop()
 ```
 
----
+## PyDeequ 2.0 (beta, Spark Connect)
 
-## Deequ Components
+`pydeequ.v2` runs Deequ over [Spark Connect](https://spark.apache.org/docs/latest/spark-connect-overview.html):
+your Python process talks gRPC to a Spark Connect server, and Deequ runs on the server through a
+Spark Connect plugin. The client needs no JVM or Py4J, and checks use serializable predicates in place of
+Python lambdas. The 1.x API above is unchanged.
 
-There are 4 main components of Deequ:
+Status: beta, Spark 3.5 only. The server needs a Deequ jar that includes the Spark Connect plugin
+(`com.amazon.deequ.connect.DeequRelationPlugin`); until a Deequ release ships it, build Deequ from source.
 
-- **Metrics Computation**
-    - `Profiles` leverages Analyzers to analyze each column of a dataset.
-    - `Analyzers` compute metrics for data profiling and validation at scale.
-- **Constraint Suggestion**
-    - Specify rules for Analyzers to return suggested constraints.
-- **Constraint Verification**
-    - Validate data against constraints you define.
-- **Metrics Repository**
-    - Persist and track Deequ runs over time.
+### Install
 
-![](imgs/pydeequ_architecture.jpg)
+```bash
+# Match pyspark to the server's Spark version
+pip install "pydeequ[connect]" "pyspark[connect]==3.5.7"
+```
 
----
+### Start a Spark Connect server with the Deequ plugin
 
-## Feedback and Issues
+```bash
+$SPARK_HOME/sbin/start-connect-server.sh \
+  --packages org.apache.spark:spark-connect_2.12:3.5.7 \
+  --jars /path/to/deequ_2.12-<version>-spark-3.5.jar \
+  --conf spark.connect.extensions.relation.classes=com.amazon.deequ.connect.DeequRelationPlugin
+```
 
-Please report any issues or feedback to:
-- GitHub Issues: https://github.com/awslabs/deequ/issues
-- Tag PyDeequ 2.0 issues with `pydeequ-2.0`
+The plugin class is a static server setting; setting it from a client session has no effect. If a class
+listed in `spark.connect.extensions.relation.classes` can't be loaded, Spark Connect fails every extension
+request on that server, so make sure the jar is on the server's classpath.
 
-When reporting issues, include:
-1. Python version
-2. Spark version
-3. Java version
-4. Operating system
-5. Full error message and stack trace
-6. Minimal code to reproduce
+### Run checks
 
----
+```python
+from pyspark.sql import SparkSession
+from pydeequ.v2 import VerificationSuite, Check, CheckLevel
+from pydeequ.v2.predicates import eq, gte
+
+spark = SparkSession.builder.remote("sc://localhost:15002").getOrCreate()
+df = spark.createDataFrame([(1, "a"), (2, "b"), (3, None)], ["id", "name"])
+
+check = (Check(CheckLevel.Error, "basic checks")
+         .hasSize(eq(3))
+         .isComplete("id")
+         .hasCompleteness("name", gte(0.6)))
+
+result = VerificationSuite(spark).onData(df).addCheck(check).run()
+result.select("constraint", "constraint_status", "metric_value").show(truncate=False)
+```
+
+`run()` returns a Spark DataFrame. It is evaluated on the server each time you run an action on it
+(`show()`, `collect()`, `toPandas()`, and also `columns` or `schema`), so Deequ re-runs each time and reads
+the input as it is at that moment. Collect it once if you need to use the results several times.
+
+See [docs/pydeequ-2.0.md](docs/pydeequ-2.0.md) for the analyzers, profiles, suggestions, migrating from 1.x,
+and troubleshooting, and [tutorials/data_quality_example_v2.py](tutorials/data_quality_example_v2.py) for a
+full example.
+
+## Contributing Developer Setup
+
+1. Setup [SDKMAN](#setup-sdkman)
+1. Setup [Java](#setup-java)
+1. Setup [Apache Spark](#setup-apache-spark)
+1. Install [Poetry](#poetry)
+1. Run [tests locally](#running-tests-locally)
+
+### Setup SDKMAN
+
+SDKMAN is a tool for managing parallel Versions of multiple Software Development Kits on any Unix based
+system. It provides a convenient command line interface for installing, switching, removing and listing
+Candidates. SDKMAN! installs smoothly on Mac OSX, Linux, WSL, Cygwin, etc... Support Bash and ZSH shells. See
+documentation on the [SDKMAN! website](https://sdkman.io).
+
+Open your favourite terminal and enter the following:
+
+```bash
+$ curl -s https://get.sdkman.io | bash
+If the environment needs tweaking for SDKMAN to be installed,
+the installer will prompt you accordingly and ask you to restart.
+
+Next, open a new terminal or enter:
+
+$ source "$HOME/.sdkman/bin/sdkman-init.sh"
+
+Lastly, run the following code snippet to ensure that installation succeeded:
+
+$ sdk version
+```
+
+### Setup Java
+
+Install Java Now open favourite terminal and enter the following:
+
+```bash
+List the AdoptOpenJDK OpenJDK versions
+$ sdk list java
+
+To install For Java 11
+$ sdk install java 11.0.10.hs-adpt
+
+To install For Java 11
+$ sdk install java 8.0.292.hs-adpt
+```
+
+### Setup Apache Spark
+
+Install Java Now open favourite terminal and enter the following:
+
+```bash
+List the Apache Spark versions:
+$ sdk list spark
+
+To install For Spark 3.5
+$ sdk install spark 3.5.1
+```
+
+### Poetry
+
+Poetry [Commands](https://python-poetry.org/docs/cli/#search)
+
+```bash
+poetry install
+
+poetry update
+
+# --tree: List the dependencies as a tree.
+# --latest (-l): Show the latest version.
+# --outdated (-o): Show the latest version but only for packages that are outdated.
+poetry show -o
+```
+
+## Running Tests Locally
+
+Take a look at tests in `tests/dataquality` and `tests/jobs`
+
+```bash
+$ poetry run pytest
+```
+
+## Running Tests Locally (Docker)
+
+If you have issues installing the dependencies listed above, another way to run the tests and verify your changes is through Docker. There is a Dockerfile that will install the required dependencies and run the tests in a container.
+
+```
+docker build . -t spark-3.5-docker-test
+docker run spark-3.5-docker-test
+```
 
 ## Contributing
 
 Please refer to the [contributing doc](https://github.com/awslabs/python-deequ/blob/master/CONTRIBUTING.md) for how to contribute to PyDeequ.
 
+## Security
+
+See [CONTRIBUTING](CONTRIBUTING.md#security-issue-notifications) for more information.
+
 ## License
 
 This library is licensed under the Apache 2.0 License.
-
----
-
-## Developer Setup
-
-1. Setup [SDKMAN](#setup-sdkman)
-2. Setup [Java](#setup-java)
-3. Setup [Apache Spark](#setup-apache-spark)
-4. Install [Poetry](#poetry)
-5. Run [tests locally](#running-tests-locally)
-
-### Setup SDKMAN
-
-```bash
-curl -s https://get.sdkman.io | bash
-source "$HOME/.sdkman/bin/sdkman-init.sh"
-sdk version
-```
-
-### Setup Java
-
-```bash
-sdk list java
-sdk install java 17.0.9-amzn  # For PyDeequ 2.0
-sdk install java 11.0.10.hs-adpt  # For PyDeequ 1.x
-```
-
-### Setup Apache Spark
-
-```bash
-sdk list spark
-sdk install spark 3.5.0
-```
-
-### Poetry
-
-```bash
-poetry install
-poetry update
-poetry show -o
-```
-
-### Running Tests Locally
-
-```bash
-poetry run pytest
-```
-
-### Running Tests (Docker)
-
-```bash
-docker build . -t spark-3.5-docker-test
-docker run spark-3.5-docker-test
-```

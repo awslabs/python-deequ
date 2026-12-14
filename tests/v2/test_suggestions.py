@@ -314,8 +314,7 @@ class TestSuggestionEdgeCases:
 class TestRulesEnum:
     """Unit tests for Rules enum (no Spark needed).
 
-    Stage 1 (ADR-0001) changed the underlying type from a string ("DEFAULT")
-    to the proto ConstraintRuleSet enum value (an int). Tests assert against
+    Each value is the proto ConstraintRuleSet enum value (an int). Tests assert against
     that wire-format contract: the value MUST equal the matching proto enum
     member, since `Rules.DEFAULT.value` is what gets serialized into
     `DeequConstraintSuggestionRelation.constraint_rules` on the wire.

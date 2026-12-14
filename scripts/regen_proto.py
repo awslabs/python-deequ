@@ -2,13 +2,13 @@
 """
 Regenerate Python protobuf stubs from the deequ proto sources.
 
-Per ADR-0005 and ADR-0006, the canonical .proto schema lives in the deequ
-repo, split per surface (common.proto, verification.proto, analysis.proto,
-column_profiler.proto, constraint_suggestion.proto). The generated _pb2.py
-and _pb2.pyi files in `pydeequ/v2/proto/` are checked in alongside the
-source (GraphFrames pattern). This script is a developer convenience: run
-it manually whenever any .proto changes in the deequ repo, then commit
-the diff.
+The canonical .proto schema lives in the deequ repo, split per surface
+(common.proto, verification.proto, analysis.proto, column_profiler.proto,
+constraint_suggestion.proto). The generated _pb2.py and _pb2.pyi files in
+`pydeequ/v2/proto/` are checked in. Run this script whenever a .proto changes
+in the deequ repo, then commit the diff. Use the pinned grpcio-tools dev
+dependency (1.62.3), which emits protobuf 4.25.1 gencode; newer gencode would
+raise the protobuf runtime floor for users.
 
 Usage:
     DEEQU_PROTO_DIR=/path/to/deequ/src/main/protobuf python scripts/regen_proto.py

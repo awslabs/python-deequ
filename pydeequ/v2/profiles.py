@@ -249,9 +249,8 @@ class ColumnProfilerRunBuilder:
         if self._low_cardinality_threshold is not None:
             msg.low_cardinality_histogram_threshold = self._low_cardinality_threshold
 
-        # Set KLL profiling. Stage 2: when enabled, always send concrete
-        # parameters — the server-side fallback was removed in favor of
-        # client-side defaults (KLLParameters() dataclass defaults).
+        # Set KLL profiling. When enabled, always send concrete parameters;
+        # the server requires them (defaults come from KLLParameters()).
         msg.enable_kll_profiling = self._enable_kll
         if self._enable_kll:
             params = self._kll_parameters or KLLParameters()

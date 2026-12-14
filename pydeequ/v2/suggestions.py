@@ -52,7 +52,7 @@ class Rules(Enum):
     Constraint suggestion rule sets.
 
     Each value is the corresponding `ConstraintRuleSet` enum value on the wire
-    (see CONTEXT.md in the deequ repo).
+    (`com.amazon.deequ.connect.v1.ConstraintRuleSet`).
 
     - DEFAULT: Core rules for completeness, type retention, categorical ranges
     - STRING: String-specific rules for length constraints
@@ -295,8 +295,8 @@ class ConstraintSuggestionRunBuilder:
             msg.low_cardinality_histogram_threshold = self._low_cardinality_threshold
 
         # Set KLL profiling
-        # Stage 2: when KLL is enabled, always send concrete parameters
-        # (server-side fallback removed; client-side defaults via KLLParameters()).
+        # When KLL is enabled, always send concrete parameters; the server
+        # requires them (defaults come from KLLParameters()).
         msg.enable_kll_profiling = self._enable_kll
         if self._enable_kll:
             params = self._kll_parameters or KLLParameters()
@@ -308,7 +308,7 @@ class ConstraintSuggestionRunBuilder:
                 msg.predefined_types[col] = dtype
 
         # Set train/test split. Both fields are presence-checked on the
-        # wire so seed=0 is a legal user choice (per ADR-0001 F1).
+        # wire so seed=0 is a legal user choice.
         if self._testset_ratio is not None:
             msg.testset_ratio = self._testset_ratio
             if self._testset_seed_set:

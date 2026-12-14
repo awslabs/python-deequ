@@ -6,10 +6,9 @@ These predicates replace Python lambda functions that were used in the Py4J-base
 PyDeequ. Since lambdas cannot be serialized over Spark Connect's gRPC channel,
 we use these predicate classes that serialize to protobuf messages.
 
-Stage 2: Predicate is a `oneof body { Comparison; Range; }`. `Comparison`
-carries a binary CompareOp (EQ/NE/GT/GE/LT/LE); `Range` carries an inclusive
-[lower, upper] interval. BETWEEN is no longer a CompareOp variant — it is the
-Range arm.
+Predicate is a `oneof body { Comparison; Range; }`. `Comparison` carries a
+binary CompareOp (EQ/NE/GT/GE/LT/LE); `Range` carries an inclusive
+[lower, upper] interval, used by `between()`.
 
 Example usage:
     from pydeequ.v2.predicates import gte, eq, between

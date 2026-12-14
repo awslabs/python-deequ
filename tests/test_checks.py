@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import math
 import unittest
 from typing import List, Union
 
@@ -452,6 +453,28 @@ class TestChecks(unittest.TestCase):
         self.assertEqual(self.isUnique("b", "All rows are unique"), [Row(constraint_status="Success")])
         self.assertEqual(self.isUnique("email", "All rows are unique"), [Row(constraint_status="Success")])
 
+    def test_lambda_check_uses_dynamic_callback_port(self):
+        """A lambda-based Check should bind the callback server to a dynamic port, not 25334."""
+        gateway = self.spark.sparkContext._gateway
+
+        result = self.hasSize(lambda x: x == 3.0)
+        self.assertEqual(result, [Row(constraint_status="Success")])
+
+        callback_server = gateway.get_callback_server()
+        self.assertIsNotNone(callback_server, "a lambda Check should have started the callback server")
+        listening_port = callback_server.get_listening_port()
+        self.assertNotEqual(
+            listening_port,
+            25334,
+            "Callback server must not use the hardcoded default port 25334; "
+            f"got {listening_port}",
+        )
+        self.assertGreater(listening_port, 0, "callback server should be bound to a real port")
+
+        # second lambda Check: the JVM callback client must reach the dynamic port
+        result2 = self.hasSize(lambda x: x >= 2.0 and x < 5.0)
+        self.assertEqual(result2, [Row(constraint_status="Success")])
+
     def test_fail_isUnique(self):
         self.assertEqual(self.isUnique("d"), [Row(constraint_status="Failure")])
         self.assertEqual(self.isUnique("f", "All rows are unique"), [Row(constraint_status="Failure")])
@@ -683,7 +706,12 @@ class TestChecks(unittest.TestCase):
             [Row(constraint_status="Success")],
         )
         self.assertEqual(
-            self.hasMutualInformation("c", "b", lambda x: x == 0.7324081924454064),
+            # Spark 3.5 and 4.1 can differ by one ULP in mutual information results.
+            self.hasMutualInformation(
+                "c",
+                "b",
+                lambda x: math.isclose(x, 0.7324081924454064, rel_tol=0.0, abs_tol=1e-15),
+            ),
             [Row(constraint_status="Success")],
         )
 
@@ -903,12 +931,12 @@ class TestChecks(unittest.TestCase):
 
     def test_hasPattern(self):
         self.assertEqual(
-            self.hasPattern("ssn", "\d{3}\-\d{2}\-\d{4}", lambda x: x == 2 / 3),
+            self.hasPattern("ssn", r"\d{3}\-\d{2}\-\d{4}", lambda x: x == 2 / 3),
             [Row(constraint_status="Success")],
         )
         self.assertEqual(
             self.hasPattern(
-                "ssn", "\d{3}\-\d{2}\-\d{4}", lambda x: x == 2 / 3, hint="it be should be above 0.66"
+                "ssn", r"\d{3}\-\d{2}\-\d{4}", lambda x: x == 2 / 3, hint="it be should be above 0.66"
             ),
             [Row(constraint_status="Success")],
         )
@@ -919,7 +947,7 @@ class TestChecks(unittest.TestCase):
 
     def test_fail_hasPattern(self):
         # Default assertion is 1, thus failure
-        self.assertEqual(self.hasPattern("ssn", "\d{3}\-\d{2}\-\d{4}"), [Row(constraint_status="Failure")])
+        self.assertEqual(self.hasPattern("ssn", r"\d{3}\-\d{2}\-\d{4}"), [Row(constraint_status="Failure")])
         self.assertEqual(
             self.hasPattern("ssn", r"\d{3}\d{2}\d{4}", lambda x: x == 2 / 3),
             [Row(constraint_status="Failure")],
@@ -1020,6 +1048,43 @@ class TestChecks(unittest.TestCase):
             self.isGreaterThanOrEqualTo("h", "f", lambda x: x == 1), [Row(constraint_status="Failure")]
         )
 
+    def test_comparator_against_literal(self):
+        # column "b" holds 1, 2, 3
+        self.assertEqual(
+            self.isGreaterThanOrEqualTo("b", "1", hint="Cluster should have at least one element"),
+            [Row(constraint_status="Success")],
+        )
+        self.assertEqual(
+            self.isLessThanOrEqualTo("b", "10", hint="b never exceeds 10"),
+            [Row(constraint_status="Success")],
+        )
+        self.assertEqual(
+            self.isGreaterThan("b", "0"),
+            [Row(constraint_status="Success")],
+        )
+        self.assertEqual(
+            self.isLessThan("b", "100"),
+            [Row(constraint_status="Success")],
+        )
+
+    def test_fail_comparator_against_literal(self):
+        # Column "b" holds values 1, 2, 3 -> not all are >= 3.
+        self.assertEqual(
+            self.isGreaterThanOrEqualTo("b", "3"), [Row(constraint_status="Failure")]
+        )
+
+    def test_comparator_column_name_with_space(self):
+        df = self.df.withColumnRenamed("b", "my col")
+        check = Check(self.spark, CheckLevel.Warning, "test spaced column").isGreaterThanOrEqualTo(
+            "my col", "1", hint="values in 'my col' are at least 1"
+        )
+        result = VerificationSuite(self.spark).onData(df).addCheck(check).run()
+        result_df = VerificationResult.checkResultsAsDataFrame(self.spark, result)
+        self.assertEqual(
+            result_df.select("constraint_status").collect(),
+            [Row(constraint_status="Success")],
+        )
+
     def test_where(self):
         self.assertEqual(
             self.where(lambda x: x == 2.0, "boolean='true'", "column 'boolean' has two values true"),
@@ -1072,6 +1137,11 @@ class TestChecks(unittest.TestCase):
             [Row(constraint_status="Success")],
         )
 
+    def test_hasNumberOfDistinctValues_without_binning_args(self):
+        check = Check(self.spark, CheckLevel.Warning, "test hasNumberOfDistinctValues optional")
+        result = self.run_check(check.hasNumberOfDistinctValues("b", lambda x: x == 3))
+        self.assertEqual(result, [Row(constraint_status="Success")])
+
     def test_isPrimaryKey(self):
         check = Check(self.spark, CheckLevel.Warning, "test isPrimaryKey")
         check = (
@@ -1105,6 +1175,26 @@ class TestChecks(unittest.TestCase):
 
         check = Check(self.spark, CheckLevel.Warning, "test hasHistogramValues")
         result = self.run_check(check.hasHistogramValues("b", assertion_func, None, 3))
+        self.assertEqual(result, [Row(constraint_status="Success")])
+
+    def test_hasHistogramValues_without_binning_args(self):
+        def assertion_func(x):
+            def _parse_dv(dv):
+                return dv.absolute(), dv.ratio()
+
+            distribution_values = scala_map_to_dict(self.spark._jvm, x.values())
+            dv1 = _parse_dv(distribution_values["1"])
+            dv2 = _parse_dv(distribution_values["2"])
+            dv3 = _parse_dv(distribution_values["3"])
+            return (
+                len(distribution_values) == 3
+                and dv1 == (1, 1 / 3)
+                and dv2 == (1, 1 / 3)
+                and dv3 == (1, 1 / 3)
+            )
+
+        check = Check(self.spark, CheckLevel.Warning, "test hasHistogramValues optional")
+        result = self.run_check(check.hasHistogramValues("b", assertion_func))
         self.assertEqual(result, [Row(constraint_status="Success")])
 
     def test_kllSketchSatisfies(self):

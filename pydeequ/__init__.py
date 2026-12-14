@@ -22,7 +22,7 @@ For PyDeequ 1.x (Legacy Py4J), set SPARK_VERSION env var and use:
     from pydeequ import deequ_maven_coord
     from pydeequ.checks import Check, CheckLevel
 """
-__version__ = "2.0.0b1"
+__version__ = "1.7.0"
 
 # Legacy imports are deferred to avoid requiring SPARK_VERSION for V2 users.
 # V2 users should import from pydeequ.v2 directly.

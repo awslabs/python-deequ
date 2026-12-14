@@ -5,6 +5,7 @@ import pytest
 from pyspark.sql import Row
 
 from pydeequ import PyDeequSession
+from pydeequ.configs import SPARK_VERSION
 from pydeequ.analyzers import (
     AnalyzerContext,
     ApproxCountDistinct,
@@ -12,9 +13,11 @@ from pydeequ.analyzers import (
     ApproxQuantiles,
     Completeness,
     Compliance,
+    CategoricalDistanceMethod,
     Correlation,
     CountDistinct,
     DataType,
+    Distance,
     Distinctness,
     Entropy,
     Histogram,
@@ -411,26 +414,23 @@ class TestAnalyzers(unittest.TestCase):
         )
 
     def test_Histogram_maxBins(self):
-        self.assertEqual(
-            self.Histogram_maxBins("b", maxDetailBins=2),
-            [
-                Row(value=3.0),
-                Row(value=1.0),
-                Row(value=0.3333333333333333),
-                Row(value=1.0),
-                Row(value=0.3333333333333333),
-            ],
-        )
-        self.assertEqual(
-            self.Histogram_maxBins("c", maxDetailBins=2),
-            [
-                Row(value=3.0),
-                Row(value=1.0),
-                Row(value=0.3333333333333333),
-                Row(value=1.0),
-                Row(value=0.3333333333333333),
-            ],
-        )
+        # Deequ 2.0.10+ emits a trailing Histogram.tailCount metric when the
+        # number of distinct values (3) exceeds maxDetailBins (2): tailCount =
+        # 3 - 2 = 1, so the final Row(value=1.0) is the rolled-up tail.
+        # The Spark 4.1 Deequ build (2.0.18-spark-4.1) does not emit this
+        # trailing tailCount row, so the expected list is one element shorter.
+        expected = [
+            Row(value=3.0),
+            Row(value=1.0),
+            Row(value=0.3333333333333333),
+            Row(value=1.0),
+            Row(value=0.3333333333333333),
+        ]
+        if SPARK_VERSION != "4.1":
+            expected.append(Row(value=1.0))
+
+        self.assertEqual(self.Histogram_maxBins("b", maxDetailBins=2), expected)
+        self.assertEqual(self.Histogram_maxBins("c", maxDetailBins=2), expected)
 
     @pytest.mark.xfail(reason="@unittest.expectedFailure")
     def test_fail_Histogram_maxBins(self):
@@ -486,8 +486,14 @@ class TestAnalyzers(unittest.TestCase):
         self.assertEqual(self.MinLength("a"), [])
 
     def test_MutualInformation(self):
-        self.assertEqual(self.MutualInformation(["b", "c"]), [Row(value=0.7324081924454064)])
-        self.assertEqual(self.MutualInformation(["b", "d"]), [Row(value=0.6365141682948128)])
+        # Spark 3.5 and 4.1 can differ by one ULP in mutual information results.
+        for columns, expected in [
+            (["b", "c"], 0.7324081924454064),
+            (["b", "d"], 0.6365141682948128),
+        ]:
+            result = self.MutualInformation(columns)
+            self.assertEqual(len(result), 1)
+            self.assertAlmostEqual(result[0].value, expected, delta=1e-15)
 
     @pytest.mark.xfail(reason="@unittest.expectedFailure")
     def test_fail_MutualInformation(self):
@@ -559,6 +565,86 @@ class TestAnalyzers(unittest.TestCase):
     @pytest.mark.xfail(reason="@unittest.expectedFailure")
     def test_fail_UniqueValueRatio(self):
         self.assertEqual(self.UniqueValueRatio(["a", "a"]), [])
+
+
+    def test_Distance_categorical_LInfinity(self):
+        distance = Distance(self.spark)
+        # Identical distributions -> zero raw L-infinity distance.
+        dist = {"a": 10, "b": 20, "c": 30}
+        self.assertEqual(
+            distance.categoricalDistance(dist, dist, correctForLowNumberOfSamples=True), 0.0
+        )
+
+        # Raw L-infinity is the max abs difference of relative frequencies.
+        # dist1: a=0.5, b=0.5 ; dist2: a=1.0 -> max diff = 0.5
+        result = distance.categoricalDistance(
+            {"a": 5, "b": 5}, {"a": 10}, correctForLowNumberOfSamples=True
+        )
+        self.assertAlmostEqual(result, 0.5)
+        self.assertTrue(0.0 <= result <= 1.0)
+
+        # With large samples, the default KS-corrected L-infinity is positive.
+        corrected = distance.categoricalDistance(
+            {"a": 1000, "b": 1000}, {"a": 2000, "b": 10}
+        )
+        self.assertGreater(corrected, 0.0)
+
+    def test_Distance_categorical_LInfinity_alpha(self):
+        # Exercises the LInfinity ``alpha`` path -- the only branch that marshals an
+        # ``Option[Double]`` into the JVM (``LInfinityMethod(Option.apply(alpha))``),
+        # which no other test covers. A supplied alpha scales the distance by the
+        # Kolmogorov-Smirnov critical value at that significance level.
+        distance = Distance(self.spark)
+        d1 = {"a": 1000, "b": 1000}
+        d2 = {"a": 2000, "b": 10}
+
+        with_alpha = distance.categoricalDistance(
+            d1, d2, method=CategoricalDistanceMethod.LInfinity, alpha=0.05
+        )
+        # The Option[Double] is genuinely consumed: a different significance level
+        # produces a different distance (it is ignored / unmarshalled only if broken).
+        other_alpha = distance.categoricalDistance(
+            d1, d2, method=CategoricalDistanceMethod.LInfinity, alpha=0.5
+        )
+        self.assertIsInstance(with_alpha, float)
+        self.assertIsInstance(other_alpha, float)
+        self.assertGreaterEqual(with_alpha, 0.0)
+        self.assertNotEqual(with_alpha, other_alpha)
+
+    def test_Distance_categorical_Chisquare(self):
+        distance = Distance(self.spark)
+        result = distance.categoricalDistance(
+            {"a": 100, "b": 100, "c": 100},
+            {"a": 80, "b": 100, "c": 120},
+            method=CategoricalDistanceMethod.Chisquare,
+        )
+        # A non-identical pair yields a strictly positive chi-squared distance.
+        self.assertGreater(result, 0.0)
+        self.assertIsInstance(result, float)
+
+    def test_Distance_categorical_single_category(self):
+        distance = Distance(self.spark)
+        # Single-category distributions: each is 100% of its only key, so the
+        # relative frequencies are identical and the raw L-infinity is 0.0.
+        result = distance.categoricalDistance(
+            {"a": 7}, {"a": 42}, correctForLowNumberOfSamples=True
+        )
+        self.assertEqual(result, 0.0)
+
+    def test_Distance_categorical_empty_dict_raises(self):
+        distance = Distance(self.spark)
+        with self.assertRaises(ValueError):
+            distance.categoricalDistance({}, {"a": 1})
+        with self.assertRaises(ValueError):
+            distance.categoricalDistance({"a": 1}, {})
+        with self.assertRaises(ValueError):
+            distance.categoricalDistance({}, {})
+
+    def test_Distance_categorical_invalid_method_raises(self):
+        distance = Distance(self.spark)
+        # A non-CategoricalDistanceMethod value hits the explicit else branch.
+        with self.assertRaises(ValueError):
+            distance.categoricalDistance({"a": 1}, {"a": 1}, method="not_a_method")
 
 
 if __name__ == "__main__":

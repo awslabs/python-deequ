@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "pydeequ"
-version = "2.0.0b1"
+version = "1.7.0"
 description = "PyDeequ - Unit Tests for Data"
 authors = ["Chenyang Liu <peterl@amazon.com>", "Rahul Sharma <rdsharma@amazon.com>"]
 maintainers = ["Chenyang Liu <peterl@amazon.com>","Rahul Sharma <rdsharma@amazon.com>"]
@@ -29,22 +29,42 @@ classifiers = [
 
 [tool.poetry.dependencies]
 python = ">=3.9,<4"
-numpy = ">=1.23.0"
-pandas = ">=1.5.0"
-protobuf = ">=4.21.0"
-setuptools = ">=69.0.0"  # Required for Python 3.12+ (distutils removed)
-pyspark = {version = ">=3.5.0,<4.0.0", extras = ["connect"]}
+numpy = [
+    { version = ">=1.14.1,<1.24", python = ">=3.9,<3.10" },
+    { version = ">=1.22", python = ">=3.10" },
+]
+pandas = [
+    { version = ">=0.23.0,<2", python = ">=3.9,<3.10" },
+    { version = ">=2.2", python = ">=3.10" },
+]
+pyspark = { version = ">=3.5,!=4.0.*,<4.2", optional = true }
+# PyDeequ 2.0 (beta, Spark Connect) client dependencies, installed with
+# `pip install pydeequ[connect]`. The checked-in protobuf stubs are 4.25.1
+# gencode (see scripts/regen_proto.py), which imports on protobuf 4.25.8 and later.
+protobuf = { version = ">=4.25.8", optional = true }
+grpcio = { version = ">=1.56.0", optional = true }
+grpcio-status = { version = ">=1.56.0", optional = true }
+googleapis-common-protos = { version = ">=1.56.4", optional = true }
+pyarrow = { version = ">=4.0.0", optional = true }
+# pyspark 3.5 imports distutils, which Python 3.12 removed.
+setuptools = { version = ">=69.0.0", optional = true, python = ">=3.12" }
 
-[tool.poetry.group.dev.dependencies]
-pytest = "^8.0.0"
+[tool.poetry.dev-dependencies]
+pytest = "^8.0"
 pytest-cov = "^5.0"
-coverage = "^7.4.0"
-black = "^24.0.0"
-pre-commit = "^3.6.0"
+coverage = "^7.0"
+black = "^24.0"
+flake8 = "^7.0"
+flake8-docstrings = "^1.7"
+pre-commit = "^3.5"
 pytest-rerunfailures = "^14.0"
-# Bundles a pinned protoc binary; used by scripts/regen_proto.py to
-# generate Python stubs from the .proto extracted from the deequ JAR.
-grpcio-tools = "^1.60"
+twine = "^5.0"
+# Generates the PyDeequ 2.0 protobuf stubs; pinned so regenerating keeps 4.25.1 gencode.
+grpcio-tools = "1.62.3"
+
+[tool.poetry.extras]
+pyspark = ["pyspark"]
+connect = ["pyspark", "protobuf", "grpcio", "grpcio-status", "googleapis-common-protos", "pyarrow", "setuptools"]
 
 [build-system]
 requires = ["poetry-core>=1.0.0"]
