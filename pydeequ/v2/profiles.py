@@ -35,7 +35,11 @@ from typing import TYPE_CHECKING, Dict, Optional, Sequence
 from google.protobuf import any_pb2
 
 from pydeequ.v2.proto import deequ_connect_pb2 as proto
-from pydeequ.v2.spark_helpers import create_deequ_plan, dataframe_from_plan
+from pydeequ.v2.spark_helpers import (
+    create_deequ_plan,
+    dataframe_from_plan,
+    require_connect_dataframe,
+)
 
 if TYPE_CHECKING:
     from pyspark.sql import DataFrame, SparkSession
@@ -103,6 +107,7 @@ class ColumnProfilerRunner:
         Returns:
             ColumnProfilerRunBuilder for method chaining
         """
+        require_connect_dataframe(df, self._spark)
         return ColumnProfilerRunBuilder(self._spark, df)
 
 

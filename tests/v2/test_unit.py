@@ -136,3 +136,17 @@ class TestAnalyzerBuilder(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSessionGuards(unittest.TestCase):
+    """Runners reject inputs that aren't Spark Connect DataFrames."""
+
+    def test_non_connect_dataframe_is_rejected(self):
+        from pydeequ.v2 import VerificationSuite
+        from pydeequ.v2.verification import AnalysisRunner
+        from pydeequ.v2.profiles import ColumnProfilerRunner
+        from pydeequ.v2.suggestions import ConstraintSuggestionRunner
+
+        for runner in (VerificationSuite, AnalysisRunner, ColumnProfilerRunner, ConstraintSuggestionRunner):
+            with self.assertRaisesRegex(TypeError, "needs a DataFrame from a Spark Connect session"):
+                runner(None).onData(object())

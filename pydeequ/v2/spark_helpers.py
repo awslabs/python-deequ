@@ -41,6 +41,34 @@ def dataframe_from_plan(plan: "LogicalPlan", session: "SparkSession") -> "DataFr
     return ConnectDataFrame(plan, session)
 
 
+def require_connect_dataframe(df: "DataFrame", spark: "SparkSession") -> None:
+    """
+    Check that `df` is a Spark Connect DataFrame from the same session as `spark`.
+
+    The runner serializes `df`'s plan and executes it in `spark`'s session. A plan
+    from another session can resolve names such as temp views against the wrong
+    data without any error, so mismatched sessions are rejected here.
+
+    Raises:
+        TypeError: if `df` is not a Spark Connect DataFrame
+        ValueError: if `df` belongs to a different Spark Connect session
+    """
+    from pyspark.sql.connect.dataframe import DataFrame as ConnectDataFrame
+
+    if not isinstance(df, ConnectDataFrame):
+        raise TypeError(
+            "pydeequ.v2 runs over Spark Connect and needs a DataFrame from a Spark "
+            "Connect session (SparkSession.builder.remote(...)); got "
+            f"{type(df).__module__}.{type(df).__name__}. For classic sessions, use the "
+            "pydeequ 1.x API."
+        )
+    if df.sparkSession.session_id != spark.session_id:
+        raise ValueError(
+            "The DataFrame belongs to a different Spark Connect session than the one "
+            "the runner was built with; build the runner with df.sparkSession."
+        )
+
+
 def create_deequ_plan(extension: any_pb2.Any) -> "LogicalPlan":
     """
     Create a LogicalPlan subclass for Deequ that properly integrates with PySpark.
@@ -85,4 +113,5 @@ def create_deequ_plan(extension: any_pb2.Any) -> "LogicalPlan":
 __all__ = [
     "dataframe_from_plan",
     "create_deequ_plan",
+    "require_connect_dataframe",
 ]

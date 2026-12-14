@@ -330,6 +330,24 @@ class TestEdgeCasesE2E:
             assert row["constraint_status"] == "Success"
 
 
+class TestSessionMismatchE2E:
+    """A DataFrame from one session can't be run through a runner bound to another."""
+
+    def test_dataframe_from_another_session_is_rejected(self, spark):
+        import os
+
+        from pyspark.sql import SparkSession
+
+        other = SparkSession.builder.remote(os.environ.get("SPARK_REMOTE", "sc://localhost:15002")).create()
+        try:
+            other.range(3).createOrReplaceTempView("pydeequ_session_guard")
+            df_from_other = other.table("pydeequ_session_guard")
+            with pytest.raises(ValueError, match="different Spark Connect session"):
+                VerificationSuite(spark).onData(df_from_other)
+        finally:
+            other.stop()
+
+
 class TestPredicatesE2E:
     """Test various predicates via Spark Connect."""
 

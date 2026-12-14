@@ -35,7 +35,11 @@ from google.protobuf import any_pb2
 from pydeequ.v2.analyzers import _ConnectAnalyzer
 from pydeequ.v2.checks import Check
 from pydeequ.v2.proto import deequ_connect_pb2 as proto
-from pydeequ.v2.spark_helpers import create_deequ_plan, dataframe_from_plan
+from pydeequ.v2.spark_helpers import (
+    create_deequ_plan,
+    dataframe_from_plan,
+    require_connect_dataframe,
+)
 
 if TYPE_CHECKING:
     from pyspark.sql import DataFrame, SparkSession
@@ -77,6 +81,7 @@ class VerificationSuite:
         Returns:
             VerificationRunBuilder for method chaining
         """
+        require_connect_dataframe(df, self._spark)
         return VerificationRunBuilder(self._spark, df)
 
 
@@ -210,6 +215,7 @@ class AnalysisRunner:
         Returns:
             AnalysisRunBuilder for method chaining
         """
+        require_connect_dataframe(df, self._spark)
         return AnalysisRunBuilder(self._spark, df)
 
 
