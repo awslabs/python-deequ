@@ -36,6 +36,15 @@ Example usage:
     result.show()
 """
 
+try:
+    import google.protobuf  # noqa: F401
+    import pyspark.sql.connect  # noqa: F401
+except ImportError as e:  # pragma: no cover - depends on the environment
+    raise ImportError(
+        "PyDeequ 2.0 needs the Spark Connect client dependencies, which are not installed "
+        f"({e}). Install them with: pip install 'pydeequ[connect]'"
+    ) from e
+
 # Import analyzers
 from pydeequ.v2.analyzers import (
     ApproxCountDistinct,
