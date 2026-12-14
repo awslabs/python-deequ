@@ -6,6 +6,10 @@ on:
     branches:
       - "master"
 
+# Both jobs only check out code and run tests.
+permissions:
+  contents: read
+
 jobs:
   # PyDeequ 1.x (Py4J) API.
   test:
