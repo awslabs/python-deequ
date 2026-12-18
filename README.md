@@ -197,6 +197,63 @@ spark.sparkContext._gateway.shutdown_callback_server()
 spark.stop()
 ```
 
+## PyDeequ 2.0 (beta, Spark Connect)
+
+`pydeequ.v2` runs Deequ over [Spark Connect](https://spark.apache.org/docs/latest/spark-connect-overview.html):
+your Python process talks gRPC to a Spark Connect server, and Deequ runs on the server through a
+Spark Connect plugin. The client needs no JVM or Py4J, and checks use serializable predicates in place of
+Python lambdas. The 1.x API above is unchanged.
+
+Status: beta, Spark 3.5 only. The server needs a Deequ jar that includes the Spark Connect plugin
+(`com.amazon.deequ.connect.DeequRelationPlugin`); until a Deequ release ships it, build Deequ from source.
+
+### Install
+
+```bash
+# Match pyspark to the server's Spark version
+pip install "pydeequ[connect]" "pyspark[connect]==3.5.7"
+```
+
+### Start a Spark Connect server with the Deequ plugin
+
+```bash
+$SPARK_HOME/sbin/start-connect-server.sh \
+  --packages org.apache.spark:spark-connect_2.12:3.5.7 \
+  --jars /path/to/deequ_2.12-<version>-spark-3.5.jar \
+  --conf spark.connect.extensions.relation.classes=com.amazon.deequ.connect.DeequRelationPlugin
+```
+
+The plugin class is a static server setting; setting it from a client session has no effect. If a class
+listed in `spark.connect.extensions.relation.classes` can't be loaded, Spark Connect fails every extension
+request on that server, so make sure the jar is on the server's classpath.
+
+### Run checks
+
+```python
+from pyspark.sql import SparkSession
+from pydeequ.v2 import VerificationSuite, Check, CheckLevel
+from pydeequ.v2.predicates import eq, gte
+
+spark = SparkSession.builder.remote("sc://localhost:15002").getOrCreate()
+df = spark.createDataFrame([(1, "a"), (2, "b"), (3, None)], ["id", "name"])
+
+check = (Check(CheckLevel.Error, "basic checks")
+         .hasSize(eq(3))
+         .isComplete("id")
+         .hasCompleteness("name", gte(0.6)))
+
+result = VerificationSuite(spark).onData(df).addCheck(check).run()
+result.select("constraint", "constraint_status", "metric_value").show(truncate=False)
+```
+
+`run()` returns a Spark DataFrame. It is evaluated on the server each time you run an action on it
+(`show()`, `collect()`, `toPandas()`, and also `columns` or `schema`), so Deequ re-runs each time and reads
+the input as it is at that moment. Collect it once if you need to use the results several times.
+
+See [docs/pydeequ-2.0.md](docs/pydeequ-2.0.md) for the analyzers, profiles, suggestions, migrating from 1.x,
+and troubleshooting, and [tutorials/data_quality_example_v2.py](tutorials/data_quality_example_v2.py) for a
+full example.
+
 ## Contributing Developer Setup
 
 1. Setup [SDKMAN](#setup-sdkman)
