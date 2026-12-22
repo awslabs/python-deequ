@@ -36,14 +36,23 @@ Example usage:
     result.show()
 """
 
+_INSTALL = 'pip install "pydeequ[connect]" "pyspark[connect]==3.5.7"  # match the server\'s Spark 3.5.x'
+
 try:
     import google.protobuf  # noqa: F401
+    import pyspark
     import pyspark.sql.connect  # noqa: F401
 except ImportError as e:  # pragma: no cover - depends on the environment
     raise ImportError(
         "PyDeequ 2.0 needs the Spark Connect client dependencies, which are not installed "
-        f"({e}). Install them with: pip install 'pydeequ[connect]'"
+        f"({e}). Install them with: {_INSTALL}"
     ) from e
+
+if not pyspark.__version__.startswith("3.5."):
+    raise ImportError(
+        f"PyDeequ 2.0 supports pyspark 3.5.x with a Spark 3.5 Connect server; found pyspark "
+        f"{pyspark.__version__}. Install a matching client with: {_INSTALL}"
+    )
 
 # Import analyzers
 from pydeequ.v2.analyzers import (

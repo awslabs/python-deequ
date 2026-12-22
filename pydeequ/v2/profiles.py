@@ -30,15 +30,17 @@ Example usage:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Dict, Optional, Sequence
+from typing import TYPE_CHECKING, Dict, Mapping, Optional, Sequence
 
 from google.protobuf import any_pb2
 
+from pydeequ.v2._validation import column_names, predefined_type_names
 from pydeequ.v2.proto import deequ_connect_pb2 as proto
 from pydeequ.v2.spark_helpers import (
     create_deequ_plan,
     dataframe_from_plan,
     require_connect_dataframe,
+    serialize_relation,
 )
 
 if TYPE_CHECKING:
@@ -56,12 +58,13 @@ class KLLParameters:
     Attributes:
         sketch_size: Size of the KLL sketch (default: 2048)
         shrinking_factor: Factor for sketch compaction (default: 0.64)
-        num_buckets: Number of histogram buckets for distribution (default: 64)
+        num_buckets: Number of histogram buckets for distribution (default: 100,
+            Deequ's default and the pydeequ 1.x value)
     """
 
     sketch_size: int = 2048
     shrinking_factor: float = 0.64
-    num_buckets: int = 64
+    num_buckets: int = 100
 
     def to_proto(self) -> proto.KLLParameters:
         """Convert to protobuf message."""
@@ -145,7 +148,7 @@ class ColumnProfilerRunBuilder:
         Returns:
             self for method chaining
         """
-        self._restrict_to_columns = columns
+        self._restrict_to_columns = column_names("columns", columns)
         return self
 
     def withLowCardinalityHistogramThreshold(
@@ -191,7 +194,7 @@ class ColumnProfilerRunBuilder:
         return self
 
     def setPredefinedTypes(
-        self, types: Dict[str, str]
+        self, types: Mapping[str, object]
     ) -> "ColumnProfilerRunBuilder":
         """
         Set predefined data types for columns.
@@ -199,13 +202,18 @@ class ColumnProfilerRunBuilder:
         This overrides automatic type inference for specified columns.
 
         Args:
-            types: Dictionary mapping column names to type names.
-                   Supported types: "String", "Integer", "Long", "Double", "Boolean"
+            types: Dictionary mapping column names to type names: Deequ's names
+                   ("String", "Integral", "Fractional", "Boolean", "Unknown", as in the
+                   profile's data_type column), the aliases "Integer", "Int", "Long",
+                   "Double", "Float" and "Bool", or pydeequ 1.x DataTypeInstances members
 
         Returns:
             self for method chaining
+
+        Raises:
+            TypeError: if a column or type isn't a string or a DataTypeInstances member
         """
-        self._predefined_types = types
+        self._predefined_types = predefined_type_names(types)
         return self
 
     def run(self) -> "DataFrame":
@@ -244,8 +252,8 @@ class ColumnProfilerRunBuilder:
         if self._restrict_to_columns:
             msg.restrict_to_columns.extend(self._restrict_to_columns)
 
-        # Set histogram threshold (presence-based; user setting <= 0 is rejected
-        # at the builder level rather than silently falling back here)
+        # Set histogram threshold (presence-based; a threshold <= 0 is sent as
+        # is and turns histograms off)
         if self._low_cardinality_threshold is not None:
             msg.low_cardinality_histogram_threshold = self._low_cardinality_threshold
 
@@ -267,9 +275,7 @@ class ColumnProfilerRunBuilder:
         self, msg: proto.DeequColumnProfilerRelation
     ) -> "DataFrame":
         """Execute profiling via Spark Connect plugin."""
-        # Get the input DataFrame's plan as serialized bytes
-        input_plan = self._df._plan.to_proto(self._spark._client)
-        msg.input_relation = input_plan.root.SerializeToString()
+        msg.input_relation = serialize_relation(self._df, self._spark)
 
         # Wrap our Deequ message in a google.protobuf.Any
         extension = any_pb2.Any()

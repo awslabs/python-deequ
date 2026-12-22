@@ -31,16 +31,17 @@ Example usage:
 from __future__ import annotations
 
 from enum import Enum
-from typing import TYPE_CHECKING, Dict, List, Optional, Sequence
+from typing import TYPE_CHECKING, Dict, List, Mapping, Optional, Sequence
 
 from google.protobuf import any_pb2
 
-from pydeequ.v2.profiles import KLLParameters
+from pydeequ.v2._validation import column_names, predefined_type_names
 from pydeequ.v2.proto import deequ_connect_pb2 as proto
 from pydeequ.v2.spark_helpers import (
     create_deequ_plan,
     dataframe_from_plan,
     require_connect_dataframe,
+    serialize_relation,
 )
 
 if TYPE_CHECKING:
@@ -126,8 +127,6 @@ class ConstraintSuggestionRunBuilder:
         self._rules: List[Rules] = []
         self._restrict_to_columns: Optional[Sequence[str]] = None
         self._low_cardinality_threshold: Optional[int] = None
-        self._enable_kll: bool = False
-        self._kll_parameters: Optional[KLLParameters] = None
         self._predefined_types: Optional[Dict[str, str]] = None
         self._testset_ratio: Optional[float] = None
         self._testset_seed: Optional[int] = None
@@ -160,7 +159,7 @@ class ConstraintSuggestionRunBuilder:
         Returns:
             self for method chaining
         """
-        self._restrict_to_columns = columns
+        self._restrict_to_columns = column_names("columns", columns)
         return self
 
     def withLowCardinalityHistogramThreshold(
@@ -178,44 +177,23 @@ class ConstraintSuggestionRunBuilder:
         self._low_cardinality_threshold = threshold
         return self
 
-    def withKLLProfiling(self) -> "ConstraintSuggestionRunBuilder":
-        """
-        Enable KLL sketch profiling for numeric columns.
-
-        Returns:
-            self for method chaining
-        """
-        self._enable_kll = True
-        return self
-
-    def setKLLParameters(
-        self, params: KLLParameters
-    ) -> "ConstraintSuggestionRunBuilder":
-        """
-        Set KLL sketch parameters.
-
-        Args:
-            params: KLLParameters configuration
-
-        Returns:
-            self for method chaining
-        """
-        self._kll_parameters = params
-        return self
-
     def setPredefinedTypes(
-        self, types: Dict[str, str]
+        self, types: Mapping[str, object]
     ) -> "ConstraintSuggestionRunBuilder":
         """
         Set predefined data types for columns.
 
         Args:
-            types: Dictionary mapping column names to type names
+            types: Dictionary mapping column names to type names; accepts the same
+                   values as ColumnProfilerRunBuilder.setPredefinedTypes
 
         Returns:
             self for method chaining
+
+        Raises:
+            TypeError: if a column or type isn't a string or a DataTypeInstances member
         """
-        self._predefined_types = types
+        self._predefined_types = predefined_type_names(types)
         return self
 
     def useTrainTestSplitWithTestsetRatio(
@@ -249,7 +227,8 @@ class ConstraintSuggestionRunBuilder:
 
         The result DataFrame contains columns:
         - column_name: Column the constraint applies to
-        - constraint_name: Type of constraint (e.g., "Completeness", "IsIn")
+        - constraint_name: The suggested constraint, e.g.
+          "CompletenessConstraint(Completeness(id,None,None))"
         - current_value: Current metric value that triggered suggestion
         - description: Human-readable description
         - suggesting_rule: Rule that generated this suggestion
@@ -294,14 +273,6 @@ class ConstraintSuggestionRunBuilder:
         if self._low_cardinality_threshold is not None:
             msg.low_cardinality_histogram_threshold = self._low_cardinality_threshold
 
-        # Set KLL profiling
-        # When KLL is enabled, always send concrete parameters; the server
-        # requires them (defaults come from KLLParameters()).
-        msg.enable_kll_profiling = self._enable_kll
-        if self._enable_kll:
-            params = self._kll_parameters or KLLParameters()
-            msg.kll_parameters.CopyFrom(params.to_proto())
-
         # Set predefined types
         if self._predefined_types:
             for col, dtype in self._predefined_types.items():
@@ -320,9 +291,7 @@ class ConstraintSuggestionRunBuilder:
         self, msg: proto.DeequConstraintSuggestionRelation
     ) -> "DataFrame":
         """Execute suggestion analysis via Spark Connect plugin."""
-        # Get the input DataFrame's plan as serialized bytes
-        input_plan = self._df._plan.to_proto(self._spark._client)
-        msg.input_relation = input_plan.root.SerializeToString()
+        msg.input_relation = serialize_relation(self._df, self._spark)
 
         # Wrap our Deequ message in a google.protobuf.Any
         extension = any_pb2.Any()

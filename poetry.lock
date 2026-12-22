@@ -1772,4 +1772,4 @@ pyspark = ["pyspark"]
 [metadata]
 lock-version = "2.0"
 python-versions = ">=3.9,<4"
-content-hash = "e28a99dd56df71bf6e0df1db727e0941fd61a47b36cde690aaed26dfbff83807"
+content-hash = "da7cabb3d23f0d092847acf2a1ccd12519d901c8d07e19466ece3a5fe7f874c7"

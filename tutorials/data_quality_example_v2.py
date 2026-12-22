@@ -11,8 +11,11 @@ Prerequisites:
 
    $SPARK_HOME/sbin/start-connect-server.sh \
      --packages org.apache.spark:spark-connect_2.12:3.5.7 \
-     --jars /path/to/deequ_2.12-2.0.17-spark-3.5.jar \
+     --jars /path/to/deequ_2.12-<version>-spark-3.5.jar \
      --conf spark.connect.extensions.relation.classes=com.amazon.deequ.connect.DeequRelationPlugin
+
+   No Deequ release includes the plugin yet; build Deequ from source (see the
+   README section "PyDeequ 2.0 (beta, Spark Connect)").
 
 2. Run this script:
    SPARK_REMOTE=sc://localhost:15002 python data_quality_example_v2.py
@@ -225,7 +228,7 @@ def run_constraint_suggestions(spark: SparkSession, df):
 
     This analyzes the data and suggests appropriate constraints:
     - Completeness constraints for complete columns
-    - Uniqueness constraints for unique columns
+    - Uniqueness constraints for unique columns (Rules.COMMON)
     - Categorical range constraints for low-cardinality columns
     - Non-negative constraints for numeric columns
     """
@@ -236,6 +239,7 @@ def run_constraint_suggestions(spark: SparkSession, df):
     result = (ConstraintSuggestionRunner(spark)
         .onData(df)
         .addConstraintRules(Rules.DEFAULT)
+        .addConstraintRules(Rules.COMMON)
         .run())
 
     print("\nSuggested Constraints:")

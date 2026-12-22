@@ -69,6 +69,16 @@ def require_connect_dataframe(df: "DataFrame", spark: "SparkSession") -> None:
         )
 
 
+def serialize_relation(df: "DataFrame", spark: "SparkSession") -> bytes:
+    """
+    Serialize `df`'s plan as a spark.connect.Relation, the form the Deequ plugin reads.
+
+    `plan()` builds the Relation directly. `to_proto()` would wrap it in a Plan, and
+    pyspark 4.1 can move a large plan into a compressed field and leave `root` empty.
+    """
+    return df._plan.plan(spark._client).SerializeToString()
+
+
 def create_deequ_plan(extension: any_pb2.Any) -> "LogicalPlan":
     """
     Create a LogicalPlan subclass for Deequ that properly integrates with PySpark.
@@ -114,4 +124,5 @@ __all__ = [
     "dataframe_from_plan",
     "create_deequ_plan",
     "require_connect_dataframe",
+    "serialize_relation",
 ]

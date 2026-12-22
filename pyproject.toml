@@ -45,7 +45,9 @@ protobuf = { version = ">=4.25.8", optional = true }
 grpcio = { version = ">=1.56.0", optional = true }
 grpcio-status = { version = ">=1.56.0", optional = true }
 googleapis-common-protos = { version = ">=1.56.4", optional = true }
-pyarrow = { version = ">=4.0.0", optional = true }
+# pyarrow 26+ doesn't import with numpy 1.x, which pyspark 3.5 requires, and doesn't
+# declare it, so pip can pair them.
+pyarrow = { version = ">=4.0.0,<26", optional = true }
 # pyspark 3.5 imports distutils, which Python 3.12 removed.
 setuptools = { version = ">=69.0.0", optional = true, python = ">=3.12" }
 

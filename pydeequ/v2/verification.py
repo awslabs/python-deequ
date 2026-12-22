@@ -39,6 +39,7 @@ from pydeequ.v2.spark_helpers import (
     create_deequ_plan,
     dataframe_from_plan,
     require_connect_dataframe,
+    serialize_relation,
 )
 
 if TYPE_CHECKING:
@@ -49,10 +50,10 @@ class VerificationSuite:
     """
     Main entry point for running data quality verification.
 
-    VerificationSuite allows you to define checks and analyzers to run
-    on a DataFrame. When run() is called, the checks and analyzers are
-    serialized to protobuf and sent to the Spark Connect server where
-    the Deequ plugin executes them.
+    VerificationSuite runs checks on a DataFrame. When run() is called, the
+    checks are serialized to protobuf and sent to the Spark Connect server,
+    where the Deequ plugin evaluates them. To compute metrics without
+    assertions, use AnalysisRunner.
 
     Example:
         suite = VerificationSuite(spark)
@@ -89,8 +90,7 @@ class VerificationRunBuilder:
     """
     Builder for configuring and executing a verification run.
 
-    This class collects checks and analyzers, then executes them
-    when run() is called.
+    This class collects checks, then evaluates them when run() is called.
     """
 
     def __init__(self, spark: "SparkSession", df: "DataFrame"):
@@ -104,7 +104,6 @@ class VerificationRunBuilder:
         self._spark = spark
         self._df = df
         self._checks: List[Check] = []
-        self._analyzers: List[_ConnectAnalyzer] = []
 
     def addCheck(self, check: Check) -> "VerificationRunBuilder":
         """
@@ -119,18 +118,12 @@ class VerificationRunBuilder:
         self._checks.append(check)
         return self
 
-    def addAnalyzer(self, analyzer: _ConnectAnalyzer) -> "VerificationRunBuilder":
-        """
-        Add an analyzer to run (in addition to those required by checks).
-
-        Args:
-            analyzer: Analyzer to add
-
-        Returns:
-            self for method chaining
-        """
-        self._analyzers.append(analyzer)
-        return self
+    def _build_message(self) -> proto.DeequVerificationRelation:
+        """Build the request without its input relation."""
+        msg = proto.DeequVerificationRelation()
+        for check in self._checks:
+            msg.checks.append(check.to_proto())
+        return msg
 
     def run(self) -> "DataFrame":
         """
@@ -150,22 +143,8 @@ class VerificationRunBuilder:
         Raises:
             RuntimeError: If the Deequ plugin is not available on the server
         """
-        # Build the protobuf message
-        msg = proto.DeequVerificationRelation()
-
-        # Add checks
-        for check in self._checks:
-            msg.checks.append(check.to_proto())
-
-        # Add required analyzers
-        for analyzer in self._analyzers:
-            msg.required_analyzers.append(analyzer.to_proto())
-
-        # Get the input DataFrame's plan as serialized bytes
-        # We serialize just the Relation (plan.root), not the full Plan,
-        # because Scala expects to parse it as a Relation
-        input_plan = self._df._plan.to_proto(self._spark._client)
-        msg.input_relation = input_plan.root.SerializeToString()
+        msg = self._build_message()
+        msg.input_relation = serialize_relation(self._df, self._spark)
 
         # Wrap our Deequ message in a google.protobuf.Any
         extension = any_pb2.Any()
@@ -247,6 +226,13 @@ class AnalysisRunBuilder:
         self._analyzers.append(analyzer)
         return self
 
+    def _build_message(self) -> proto.DeequAnalysisRelation:
+        """Build the request without its input relation."""
+        msg = proto.DeequAnalysisRelation()
+        for analyzer in self._analyzers:
+            msg.analyzers.append(analyzer.to_proto())
+        return msg
+
     def run(self) -> "DataFrame":
         """
         Execute the analysis and return metrics as DataFrame.
@@ -254,16 +240,8 @@ class AnalysisRunBuilder:
         Returns:
             DataFrame with computed metrics
         """
-        # Build protobuf message
-        msg = proto.DeequAnalysisRelation()
-        for analyzer in self._analyzers:
-            msg.analyzers.append(analyzer.to_proto())
-
-        # Get the input DataFrame's plan as serialized bytes
-        # We serialize just the Relation (plan.root), not the full Plan,
-        # because Scala expects to parse it as a Relation
-        input_plan = self._df._plan.to_proto(self._spark._client)
-        msg.input_relation = input_plan.root.SerializeToString()
+        msg = self._build_message()
+        msg.input_relation = serialize_relation(self._df, self._spark)
 
         # Wrap our Deequ message in a google.protobuf.Any
         extension = any_pb2.Any()

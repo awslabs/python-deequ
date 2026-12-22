@@ -95,7 +95,7 @@ profiles = (ColumnProfilerRunner(spark)
     .setKLLParameters(KLLParameters(
         sketch_size=2048,
         shrinking_factor=0.64,
-        num_buckets=64
+        num_buckets=100
     ))
     .run())
 ```
@@ -109,14 +109,14 @@ profiles = (ColumnProfilerRunner(spark)
 | `approx_distinct_values` | LONG | Approximate cardinality |
 | `data_type` | STRING | Detected data type |
 | `is_data_type_inferred` | BOOLEAN | Whether type was inferred |
-| `type_counts` | STRING | JSON of type distribution |
+| `type_counts` | STRING | JSON of type distribution (string columns only) |
 | `histogram` | STRING | JSON histogram (low cardinality only) |
 | `mean` | DOUBLE | Mean (numeric columns only) |
 | `minimum` | DOUBLE | Minimum value (numeric only) |
 | `maximum` | DOUBLE | Maximum value (numeric only) |
 | `sum` | DOUBLE | Sum (numeric only) |
 | `std_dev` | DOUBLE | Standard deviation (numeric only) |
-| `approx_percentiles` | STRING | JSON percentiles (numeric only) |
+| `approx_percentiles` | STRING | JSON percentiles (numeric columns, with `withKLLProfiling()` only) |
 | `kll_buckets` | STRING | JSON KLL buckets (if enabled) |
 
 ### Constraint Suggestions
@@ -134,10 +134,10 @@ suggestions = (ConstraintSuggestionRunner(spark)
 
 suggestions.show(truncate=False)
 
-# Advanced usage with train/test evaluation
+# Advanced usage with train/test evaluation. EXTENDED already contains
+# DEFAULT; adding both returns each DEFAULT suggestion twice.
 suggestions = (ConstraintSuggestionRunner(spark)
     .onData(df)
-    .addConstraintRules(Rules.DEFAULT)
     .addConstraintRules(Rules.EXTENDED)
     .restrictToColumns(["id", "status", "score"])
     .useTrainTestSplitWithTestsetRatio(0.2, seed=42)  # Evaluate suggestions on test set
@@ -152,14 +152,14 @@ suggestions = (ConstraintSuggestionRunner(spark)
 | `Rules.STRING` | String length constraints (min/max length) |
 | `Rules.NUMERICAL` | Numeric constraints (min, max, mean, stddev) |
 | `Rules.COMMON` | Uniqueness for approximately unique columns |
-| `Rules.EXTENDED` | All rules combined |
+| `Rules.EXTENDED` | DEFAULT, STRING, NUMERICAL and COMMON combined |
 
 **Suggestion Result Schema:**
 
 | Column | Type | Description |
 |--------|------|-------------|
 | `column_name` | STRING | Column the constraint applies to |
-| `constraint_name` | STRING | Type of constraint |
+| `constraint_name` | STRING | The suggested constraint, e.g. `CompletenessConstraint(Completeness(id,None,None))` |
 | `current_value` | STRING | Current metric value |
 | `description` | STRING | Human-readable description |
 | `suggesting_rule` | STRING | Rule that generated this |
@@ -191,6 +191,24 @@ check.hasCompleteness("col", lambda x: x >= 0.9)
 check.hasSize(eq(3))
 check.hasCompleteness("col", gte(0.9))
 ```
+
+**Signature changes:**
+
+- Parameters that take several columns or values take a list, and a plain string
+  raises `TypeError`: `areComplete(["a", "b"])`, `isContainedIn("c", ["x", "y"])`.
+- `isPrimaryKey(column, additional_columns=(), hint=None)` takes the other key
+  columns as a list. The 1.x call `isPrimaryKey("id", "line_no")` becomes
+  `isPrimaryKey("id", ["line_no"])`.
+- `hasPattern(column, pattern, assertion=None, hint=None)` has no `name`
+  parameter, so a positional 1.x `name` argument now sets `hint`.
+- `VerificationSuite` runs checks only and has no `addAnalyzer`; compute
+  metrics with `AnalysisRunner`.
+- The constraint suggestion runner has no KLL options; KLL doesn't change
+  suggestions.
+
+**1.x checks not in 2.0:** `areAnyComplete`, `haveAnyCompleteness`,
+`hasDataType`, `hasHistogramValues`, `hasMutualInformation`,
+`hasNumberOfDistinctValues` and `kllSketchSatisfies`.
 
 **Profiler changes:**
 ```python
@@ -244,7 +262,7 @@ export JAVA_HOME=/path/to/java17
 ```
 
 ### ModuleNotFoundError: No module named 'distutils'
-pyspark 3.5 imports `distutils`, which Python 3.12 removed. `pip install "pydeequ[connect]"` installs setuptools on 3.12+; otherwise:
+pyspark 3.5 imports `distutils`, which Python 3.12 removed. `pip install "pydeequ[connect]" "pyspark[connect]==3.5.7"` installs setuptools on 3.12+; otherwise:
 ```bash
 pip install setuptools
 ```

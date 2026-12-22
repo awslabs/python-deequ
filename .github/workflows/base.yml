@@ -116,15 +116,21 @@ jobs:
 
       - name: Verify checked-in proto stubs are not stale
         # Regenerate the stubs from the deequ sources checked out above and
-        # require an empty diff.
+        # require no changes, including new (untracked) or deleted stubs.
         run: |
           DEEQU_PROTO_DIR=$PWD/deequ-source/src/main/protobuf \
             poetry run python scripts/regen_proto.py
-          git diff --exit-code pydeequ/v2/proto/
+          changes=$(git status --porcelain pydeequ/v2/proto/)
+          if [ -n "$changes" ]; then
+            echo "Checked-in stubs differ from the deequ protos; run scripts/regen_proto.py:"
+            echo "$changes"
+            git diff pydeequ/v2/proto/
+            exit 1
+          fi
 
       - name: Run V2 unit tests
         run: |
-          poetry run pytest tests/v2/test_unit.py tests/v2/test_wire_golden.py -v
+          poetry run pytest tests/v2/test_unit.py tests/v2/test_wire_golden.py tests/v2/test_packaging.py -v
 
       - name: Start Spark Connect Server
         run: |

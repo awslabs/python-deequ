@@ -1,5 +1,4 @@
-import common_pb2 as _common_pb2
-import analysis_pb2 as _analysis_pb2
+from pydeequ.v2.proto import common_pb2 as _common_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
@@ -90,14 +89,16 @@ class AllowedValuesSpec(_message.Message):
     def __init__(self, column: _Optional[str] = ..., allowed_values: _Optional[_Iterable[str]] = ..., assertion: _Optional[_Union[_common_pb2.Predicate, _Mapping]] = ...) -> None: ...
 
 class SatisfiesSpec(_message.Message):
-    __slots__ = ("column_condition", "constraint_name", "assertion")
+    __slots__ = ("column_condition", "constraint_name", "assertion", "columns")
     COLUMN_CONDITION_FIELD_NUMBER: _ClassVar[int]
     CONSTRAINT_NAME_FIELD_NUMBER: _ClassVar[int]
     ASSERTION_FIELD_NUMBER: _ClassVar[int]
+    COLUMNS_FIELD_NUMBER: _ClassVar[int]
     column_condition: str
     constraint_name: str
     assertion: _common_pb2.Predicate
-    def __init__(self, column_condition: _Optional[str] = ..., constraint_name: _Optional[str] = ..., assertion: _Optional[_Union[_common_pb2.Predicate, _Mapping]] = ...) -> None: ...
+    columns: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, column_condition: _Optional[str] = ..., constraint_name: _Optional[str] = ..., assertion: _Optional[_Union[_common_pb2.Predicate, _Mapping]] = ..., columns: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class Constraint(_message.Message):
     __slots__ = ("hint", "where", "is_complete", "has_completeness", "are_complete", "have_completeness", "has_size", "is_unique", "has_uniqueness", "are_unique", "is_primary_key", "has_distinctness", "has_unique_value_ratio", "has_min", "has_max", "has_mean", "has_sum", "has_standard_deviation", "has_min_length", "has_max_length", "has_approx_quantile", "has_entropy", "has_correlation", "has_pattern", "contains_credit_card_number", "contains_email", "contains_url", "contains_social_security_number", "satisfies", "is_contained_in", "is_non_negative", "is_positive", "is_less_than", "is_less_than_or_equal_to", "is_greater_than", "is_greater_than_or_equal_to", "has_approx_count_distinct")
@@ -188,11 +189,9 @@ class Check(_message.Message):
     def __init__(self, level: _Optional[_Union[_common_pb2.CheckLevel, str]] = ..., description: _Optional[str] = ..., constraints: _Optional[_Iterable[_Union[Constraint, _Mapping]]] = ...) -> None: ...
 
 class DeequVerificationRelation(_message.Message):
-    __slots__ = ("input_relation", "checks", "required_analyzers")
+    __slots__ = ("input_relation", "checks")
     INPUT_RELATION_FIELD_NUMBER: _ClassVar[int]
     CHECKS_FIELD_NUMBER: _ClassVar[int]
-    REQUIRED_ANALYZERS_FIELD_NUMBER: _ClassVar[int]
     input_relation: bytes
     checks: _containers.RepeatedCompositeFieldContainer[Check]
-    required_analyzers: _containers.RepeatedCompositeFieldContainer[_analysis_pb2.Analyzer]
-    def __init__(self, input_relation: _Optional[bytes] = ..., checks: _Optional[_Iterable[_Union[Check, _Mapping]]] = ..., required_analyzers: _Optional[_Iterable[_Union[_analysis_pb2.Analyzer, _Mapping]]] = ...) -> None: ...
+    def __init__(self, input_relation: _Optional[bytes] = ..., checks: _Optional[_Iterable[_Union[Check, _Mapping]]] = ...) -> None: ...

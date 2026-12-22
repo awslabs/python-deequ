@@ -234,7 +234,7 @@ class TestKLLParametersUnit:
         params = KLLParameters()
         assert params.sketch_size == 2048
         assert params.shrinking_factor == 0.64
-        assert params.num_buckets == 64
+        assert params.num_buckets == 100
 
     def test_custom_parameters(self):
         """Test custom KLL parameters."""

@@ -12,6 +12,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import List, Optional, Sequence
 
+from pydeequ.v2._validation import column_names
 from pydeequ.v2.predicates import Predicate, is_one
 from pydeequ.v2.proto import deequ_connect_pb2 as proto
 
@@ -23,10 +24,29 @@ class CheckLevel(Enum):
     Warning = "Warning"
 
 
+_LEVELS = {
+    "Error": proto.CheckLevel.CHECK_LEVEL_ERROR,
+    "Warning": proto.CheckLevel.CHECK_LEVEL_WARNING,
+}
+
+
+def _level_to_proto(level) -> int:
+    """Map a check level to the wire enum, or raise for anything else.
+
+    Matching on `.value` also accepts pydeequ 1.x's CheckLevel and the strings "Error"
+    and "Warning".
+    """
+    value = getattr(level, "value", level)
+    if not isinstance(value, str) or value not in _LEVELS:
+        raise ValueError(f"Invalid check level: {level!r}; use CheckLevel.Error or CheckLevel.Warning")
+    return _LEVELS[value]
+
+
 class Check:
     """A named collection of constraints."""
 
     def __init__(self, level: CheckLevel, description: str):
+        _level_to_proto(level)
         self.level = level
         self.description = description
         self._constraints: List[proto.Constraint] = []
@@ -88,7 +108,7 @@ class Check:
         c = proto.Constraint()
         if hint:
             c.hint = hint
-        c.are_complete.columns.extend(columns)
+        c.are_complete.columns.extend(column_names("columns", columns))
         return self._append(c)
 
     def haveCompleteness(
@@ -97,7 +117,7 @@ class Check:
         c = proto.Constraint()
         if hint:
             c.hint = hint
-        c.have_completeness.columns.extend(columns)
+        c.have_completeness.columns.extend(column_names("columns", columns))
         c.have_completeness.assertion.CopyFrom(assertion.to_proto())
         return self._append(c)
 
@@ -118,7 +138,7 @@ class Check:
         c = proto.Constraint()
         if hint:
             c.hint = hint
-        c.has_uniqueness.columns.extend(columns)
+        c.has_uniqueness.columns.extend(column_names("columns", columns))
         c.has_uniqueness.assertion.CopyFrom(assertion.to_proto())
         return self._append(c)
 
@@ -128,7 +148,7 @@ class Check:
         c = proto.Constraint()
         if hint:
             c.hint = hint
-        c.are_unique.columns.extend(columns)
+        c.are_unique.columns.extend(column_names("columns", columns))
         return self._append(c)
 
     def isPrimaryKey(
@@ -141,8 +161,9 @@ class Check:
         if hint:
             c.hint = hint
         c.is_primary_key.column = column
-        if additional_columns:
-            c.is_primary_key.additional_columns.extend(additional_columns)
+        c.is_primary_key.additional_columns.extend(
+            column_names("additional_columns", additional_columns)
+        )
         return self._append(c)
 
     def hasDistinctness(
@@ -151,7 +172,7 @@ class Check:
         c = proto.Constraint()
         if hint:
             c.hint = hint
-        c.has_distinctness.columns.extend(columns)
+        c.has_distinctness.columns.extend(column_names("columns", columns))
         c.has_distinctness.assertion.CopyFrom(assertion.to_proto())
         return self._append(c)
 
@@ -161,7 +182,7 @@ class Check:
         c = proto.Constraint()
         if hint:
             c.hint = hint
-        c.has_unique_value_ratio.columns.extend(columns)
+        c.has_unique_value_ratio.columns.extend(column_names("columns", columns))
         c.has_unique_value_ratio.assertion.CopyFrom(assertion.to_proto())
         return self._append(c)
 
@@ -339,13 +360,22 @@ class Check:
         constraint_name: str,
         assertion: Optional[Predicate] = None,
         hint: Optional[str] = None,
+        columns: Sequence[str] = (),
     ) -> "Check":
+        """
+        Assert on the fraction of rows that match a SQL condition.
+
+        `columns` lists the columns `column_condition` references. With it, a missing
+        column fails only this constraint, with a message naming the column; without
+        it, the failure also fails the other constraints computed in the same scan.
+        """
         c = proto.Constraint()
         if hint:
             c.hint = hint
         c.satisfies.column_condition = column_condition
         c.satisfies.constraint_name = constraint_name
         c.satisfies.assertion.CopyFrom((assertion or is_one()).to_proto())
+        c.satisfies.columns.extend(column_names("columns", columns))
         return self._append(c)
 
     # ========================================================================
@@ -363,7 +393,7 @@ class Check:
         if hint:
             c.hint = hint
         c.is_contained_in.column = column
-        c.is_contained_in.allowed_values.extend(allowed_values)
+        c.is_contained_in.allowed_values.extend(column_names("allowed_values", allowed_values))
         c.is_contained_in.assertion.CopyFrom((assertion or is_one()).to_proto())
         return self._append(c)
 
@@ -483,18 +513,13 @@ class Check:
     # ========================================================================
 
     def to_proto(self) -> proto.Check:
-        level = (
-            proto.CheckLevel.CHECK_LEVEL_ERROR
-            if self.level == CheckLevel.Error
-            else proto.CheckLevel.CHECK_LEVEL_WARNING
-        )
-        check_msg = proto.Check(level=level, description=self.description)
+        check_msg = proto.Check(level=_level_to_proto(self.level), description=self.description)
         check_msg.constraints.extend(self._constraints)
         return check_msg
 
     def __repr__(self) -> str:
         return (
-            f"Check(level={self.level.value}, description='{self.description}', "
+            f"Check(level={getattr(self.level, 'value', self.level)}, description='{self.description}', "
             f"constraints={len(self._constraints)})"
         )
 

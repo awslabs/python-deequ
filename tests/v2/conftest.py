@@ -8,8 +8,11 @@ Requirements:
 
 Start server with:
     $SPARK_HOME/sbin/start-connect-server.sh \
-        --jars /path/to/deequ-2.0.9-spark-3.5.jar \
+        --jars /path/to/deequ_2.12-<version>-spark-3.5.jar \
         --conf spark.connect.extensions.relation.classes=com.amazon.deequ.connect.DeequRelationPlugin
+
+The jar must include the Spark Connect plugin; no Deequ release does yet, so
+build Deequ from source.
 
 Run tests with:
     SPARK_REMOTE=sc://localhost:15002 pytest tests/v2/ -v

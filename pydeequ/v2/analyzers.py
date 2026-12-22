@@ -22,6 +22,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Optional, Sequence, Union
 
+from pydeequ.v2._validation import column_names
 from pydeequ.v2.proto import deequ_connect_pb2 as proto
 
 
@@ -268,8 +269,7 @@ class Compliance(_ConnectAnalyzer):
         msg = proto.Analyzer()
         msg.compliance.instance = self.instance
         msg.compliance.predicate = self.predicate
-        if self.columns:
-            msg.compliance.columns.extend(self.columns)
+        msg.compliance.columns.extend(column_names("columns", self.columns))
         _set_where(msg, self.where)
         return msg
 

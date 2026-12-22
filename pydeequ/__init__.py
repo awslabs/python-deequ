@@ -22,78 +22,84 @@ For PyDeequ 1.x (Legacy Py4J), set SPARK_VERSION env var and use:
     from pydeequ import deequ_maven_coord
     from pydeequ.checks import Check, CheckLevel
 """
+import importlib
+from typing import TYPE_CHECKING
+
 __version__ = "1.7.0"
 
-# Legacy imports are deferred to avoid requiring SPARK_VERSION for V2 users.
-# V2 users should import from pydeequ.v2 directly.
+f2j_maven_coord = "net.sourceforge.f2j:arpack_combined_all"
 
-_deequ_maven_coord = None
-_f2j_maven_coord = "net.sourceforge.f2j:arpack_combined_all"
+# The 1.x API's top-level names. They load on first use, because the 1.x modules
+# need SPARK_VERSION at import time and pydeequ.v2 users don't set it.
+_LAZY_NAMES = {
+    "AnalysisRunner": ("pydeequ.analyzers", "AnalysisRunner"),
+    "Check": ("pydeequ.checks", "Check"),
+    "CheckLevel": ("pydeequ.checks", "CheckLevel"),
+    "ColumnProfilerRunner": ("pydeequ.profiles", "ColumnProfilerRunner"),
+    "DEEQU_MAVEN_COORD": ("pydeequ.configs", "DEEQU_MAVEN_COORD"),
+    "deequ_maven_coord": ("pydeequ.configs", "DEEQU_MAVEN_COORD"),
+    # 1.x imported SparkSession here, so `from pydeequ import *` provided it.
+    "SparkSession": ("pyspark.sql", "SparkSession"),
+}
+
+# Submodules that 1.x imported eagerly, so `import pydeequ; pydeequ.checks` worked.
+_LAZY_SUBMODULES = (
+    "analyzers",
+    "check_functions",
+    "checks",
+    "configs",
+    "metrics",
+    "pandas_utils",
+    "profiles",
+    "repository",
+    "scala_utils",
+)
+
+__all__ = sorted([*_LAZY_NAMES, *_LAZY_SUBMODULES, "PyDeequSession", "f2j_maven_coord"])
+
+if TYPE_CHECKING:
+    from pyspark.sql import SparkSession
+
+    from pydeequ.checks import CheckLevel
 
 
 def __getattr__(name):
-    """Lazy loading for legacy module attributes."""
-    global _deequ_maven_coord
-
-    if name == "deequ_maven_coord":
-        if _deequ_maven_coord is None:
-            from pydeequ.configs import DEEQU_MAVEN_COORD
-            _deequ_maven_coord = DEEQU_MAVEN_COORD
-        return _deequ_maven_coord
-
-    if name == "f2j_maven_coord":
-        return _f2j_maven_coord
-
-    if name in ("AnalysisRunner", "Check", "CheckLevel", "ColumnProfilerRunner",
-                "DEEQU_MAVEN_COORD"):
-        # Import legacy modules on demand
-        if name == "AnalysisRunner":
-            from pydeequ.analyzers import AnalysisRunner
-            return AnalysisRunner
-        elif name == "Check":
-            from pydeequ.checks import Check
-            return Check
-        elif name == "CheckLevel":
-            from pydeequ.checks import CheckLevel
-            return CheckLevel
-        elif name == "ColumnProfilerRunner":
-            from pydeequ.profiles import ColumnProfilerRunner
-            return ColumnProfilerRunner
-        elif name == "DEEQU_MAVEN_COORD":
-            from pydeequ.configs import DEEQU_MAVEN_COORD
-            return DEEQU_MAVEN_COORD
-
-    if name == "PyDeequSession":
-        # Return the lazily-defined class
-        return _get_pydeequ_session_class()
-
-    raise AttributeError(f"module 'pydeequ' has no attribute '{name}'")
+    if name in _LAZY_NAMES:
+        module_name, attr = _LAZY_NAMES[name]
+        value = getattr(importlib.import_module(module_name), attr)
+    elif name in _LAZY_SUBMODULES:
+        value = importlib.import_module(f"{__name__}.{name}")
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    globals()[name] = value
+    return value
 
 
-def _get_pydeequ_session_class():
-    """Lazily create PyDeequSession class to avoid importing SparkSession at module load."""
-    from pyspark.sql import SparkSession
-    from pydeequ.analyzers import AnalysisRunner
-    from pydeequ.checks import Check, CheckLevel
-    from pydeequ.profiles import ColumnProfilerRunner
+def __dir__():
+    return sorted(set(globals()) | set(__all__))
 
-    class PyDeequSession:
-        """
-        For interacting with PyDeequ Modules at the "Runner" Level
-        """
 
-        def __init__(self, spark_session: SparkSession):
-            self._spark_session = spark_session
-            self._sc = spark_session.sparkContext
-            self._jvm = spark_session._jvm
+class PyDeequSession:
+    """
+    For interacting with PyDeequ Modules at the "Runner" Level
+    """
 
-        def createColumnProfileRunner(self):
-            return ColumnProfilerRunner(self._spark_session)
+    def __init__(self, spark_session: "SparkSession"):
+        self._spark_session = spark_session
+        self._sc = spark_session.sparkContext
+        self._jvm = spark_session._jvm
 
-        def createAnalysisRunner(self):
-            return AnalysisRunner(self._spark_session)
+    def createColumnProfileRunner(self):
+        from pydeequ.profiles import ColumnProfilerRunner
 
-        def createCheck(self, level: CheckLevel, description: str, constraints=None):
-            return Check(self._spark_session, level, description, constraints)
+        return ColumnProfilerRunner(self._spark_session)
 
-    return PyDeequSession
+    def createAnalysisRunner(self):
+        from pydeequ.analyzers import AnalysisRunner
+
+        return AnalysisRunner(self._spark_session)
+
+    def createCheck(self, level: "CheckLevel", description: str, constraints=None):
+        from pydeequ.checks import Check
+
+        return Check(self._spark_session, level, description, constraints)
