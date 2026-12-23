@@ -148,5 +148,10 @@ dmypy.json
 # Cython debug symbols
 cython_debug/
 
-# DS_STORE 
+# The generated pydeequ/v2/proto/*_pb2.py and *_pb2.pyi stubs are checked in.
+# Run scripts/regen_proto.py to refresh them when the deequ schema changes.
+# The .proto schema itself lives in the deequ repo and isn't copied here.
+pydeequ/v2/proto/*.proto
+
+# DS_STORE
 .DS_Store

@@ -2,12 +2,13 @@
 # pylint: disable=redefined-outer-name
 import logging
 
-from pydeequ import deequ_maven_coord, f2j_maven_coord
-
 
 # @pytest.yield_fixture(autouse=True)
 def setup_pyspark():
+    # Imported here so that collecting tests/v2 doesn't need SPARK_VERSION.
     from pyspark.sql import SparkSession
+
+    from pydeequ import deequ_maven_coord, f2j_maven_coord
 
     return (
         SparkSession.builder.master("local[*]")
