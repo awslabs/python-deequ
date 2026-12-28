@@ -22,10 +22,13 @@ on:
 # Union of the reusable workflow's nested-job permissions; a caller must grant
 # these or the call fails at startup (each nested job still narrows its own set).
 permissions:
+  actions: read
+  checks: read
   contents: read
   id-token: write
   pull-requests: write
   issues: write
+  statuses: read
 
 # inputs.issue_number fallback: workflow_dispatch has no event PR/issue number.
 concurrency:
@@ -40,11 +43,11 @@ jobs:
       (github.event_name == 'workflow_dispatch') ||
       (github.actor != 'github-actions[bot]' &&
        (github.event.issue.pull_request == null || github.event_name == 'pull_request_target'))
-    uses: sudsali/shadow/.github/workflows/shadow-review.yml@ed31ed7e30ef81be82d7b8b756b626f876036d73 # v1.7
+    uses: sudsali/shadow/.github/workflows/shadow-review.yml@39a8822181a4c0367d108cc141011dfce1353dd3 # v2.2
     with:
       pr_number: ${{ inputs.issue_number }}
       dry_run: ${{ inputs.dry_run && 'true' || 'false' }}
-      shadow_ref: ed31ed7e30ef81be82d7b8b756b626f876036d73 # v1.7
+      shadow_ref: 39a8822181a4c0367d108cc141011dfce1353dd3 # v2.2
       aws_region: us-east-1
       prompt_sm_prefix: pydeequ-bot
     secrets:
